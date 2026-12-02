@@ -40,6 +40,7 @@ const NL_UI = {
   'Shown, not found: no points.': 'Getoond, niet gevonden: geen punten.',
   'Challenge a friend': 'Daag iemand uit',
   'Link copied': 'Link gekopieerd',
+  'Copy a link to this building': 'Kopieer een link naar dit gebouw',
   'You beat your friend': 'Je wint',
   'A draw with your friend': 'Gelijkspel',
   'Your friend wins this time': 'Deze keer wint de ander',
@@ -517,8 +518,10 @@ const periodOf = y => periods.find(p => y >= p.from && y <= p.to) || periods[0];
 // ---------- Building card ----------
 // Hover shows a light card that follows the pointer; a click pins it, with the article extract and links.
 let wiki = [], didYouKnow = {};
-fetch('data/wiki.json').then(r => r.json()).then(w => { wiki = w; });
-fetch('data/facts.json').then(r => r.json()).then(f => { didYouKnow = f; }); // 'Did you know', checked in s11_facts
+// A card pinned before these arrive (a shared link opens on one) is drawn again with its name, photo and facts.
+const redrawPinned = () => { if (pinnedGid >= 0) pinCard(pinnedGid, ...lastPin); };
+fetch('data/wiki.json').then(r => r.json()).then(w => { wiki = w; redrawPinned(); });
+fetch('data/facts.json').then(r => r.json()).then(f => { didYouKnow = f; redrawPinned(); }); // 'Did you know', checked in s11_facts
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const link = (href, text) => `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(text)}</a>`;
 
@@ -685,7 +688,8 @@ function cardHtml(gid, pinned) {
     ${inLayers ? `<section><h4>${t('In layers')}</h4><ul class="chips">${inLayers}</ul></section>` : ''}
     <section><dl>${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl></section>
     ${dating ? `<section><h4>${t('Dating')}</h4><p class="why">${dating}</p></section>` : ''}
-    ${pinned ? `<section class="sources"><h4>${t('Read more')}</h4><p>${sources.join(', ')}</p></section>`
+    ${pinned ? `<section class="sources"><h4>${t('Read more')}</h4><p>${sources.join(', ')}</p>
+      <button class="card-share">${t('Copy a link to this building')}</button></section>`
       : `<p class="hint">${w?.wiki || b.groups.some(g => g.layer.notes?.[b.bag]) ? t('Click for the story and sources') : t('Click to keep this card open')}</p>`}`;
 }
 
@@ -726,6 +730,7 @@ function pinCard(gid, x, y) {
   pinnedGid = gid;
   hoverGid = -1;
   uniforms.uSelected.value = gid;
+  syncUrl();
   if (gid < 0) { card.hidden = true; card.classList.remove('pinned'); return; }
   card.innerHTML = cardHtml(gid, true);
   wireSlides();
@@ -735,6 +740,7 @@ function pinCard(gid, x, y) {
   loadStreetViews(0);
   card.hidden = false;
   card.querySelector('.card-close').onclick = () => pinCard(-1);
+  card.querySelector('.card-share').onclick = e => shareBuilding(gid, e.currentTarget);
   card.querySelector('img')?.addEventListener('load', () => placeCard(x, y));
   placeCard(x, y);
 }
@@ -783,6 +789,51 @@ function stepFlight(now) {
   controls.target.lerpVectors(flight.fromT, flight.toT, e);
   camera.position.lerpVectors(flight.fromP, flight.toP, e);
   if (k >= 1) { const d = flight.done; flight = null; d?.(); }
+}
+
+// ---------- The view in the address bar ----------
+// ?b=<BAG id> pins a building, ?mode=floors|energy|layers colours the city, ?layer=<id> opens a context layer.
+// The address follows the map as it changes (without adding history), so a reload or a copied link opens the same view.
+const MODE_NAME = Object.fromEntries(Object.entries(MODE).map(([k, v]) => [v, k]));
+const TITLE = document.title;
+let restoring = false;
+function syncUrl() {
+  if (restoring) return;
+  const u = new URL(location.href), p = u.searchParams, mode = uniforms.uMode.value;
+  const set = (k, v) => v ? p.set(k, v) : p.delete(k);
+  set('mode', mode === MODE.period ? null : MODE_NAME[mode]);
+  set('layer', mode === MODE.layers && activeLayer ? activeLayer.id : null);
+  const b = pinnedGid >= 0 ? building(pinnedGid) : null;
+  set('b', b && b.bag);
+  history.replaceState(null, '', u);
+  const w = b && b.wk >= 0 ? wiki[b.wk] : null;
+  document.title = w?.label ? `${tr(w, 'label')} · ${TITLE}` : TITLE;
+}
+function restoreFromUrl() {
+  const p = new URLSearchParams(location.search);
+  const L = contextLayers.find(l => l.id === p.get('layer'));
+  const mode = Object.hasOwn(MODE, p.get('mode')) ? MODE[p.get('mode')] : L ? MODE.layers : MODE.period;
+  restoring = true;
+  if (L) setLayer(L);
+  if (mode !== MODE.period) document.querySelector(`.modes button[data-mode="${mode}"]`)?.click();
+  restoring = false;
+  const bag = p.get('b');
+  const gid = /^\d{1,16}$/.test(bag || '') && !p.has('quest') ? gidOf(bag.padStart(16, '0')) : -1;
+  if (gid < 0) { syncUrl(); return; }
+  const b = building(gid);
+  pinCard(gid, innerWidth * 0.62, innerHeight * 0.18);
+  flyTo(b.x, b.z, null, 420);
+}
+// The link names the building in the reader's language and keeps the layer it was found in.
+async function shareBuilding(gid, btn) {
+  syncUrl();
+  const u = new URL(location.href);
+  ['quest', 'beat', 'film'].forEach(k => u.searchParams.delete(k));
+  const b = building(gid), w = b.wk >= 0 ? wiki[b.wk] : null;
+  const name = w?.label ? tr(w, 'label') : `${LANG === 'nl' ? 'Een gebouw uit' : 'A building from'} ${b.year}`;
+  if (navigator.share && phone.matches) { try { await navigator.share({ title: `${name} · ${TITLE}`, url: u.href }); return; } catch {} }
+  try { await navigator.clipboard.writeText(u.href); btn.textContent = t('Link copied'); }
+  catch { btn.replaceWith(Object.assign(document.createElement('p'), { className: 'share-url', textContent: u.href })); }
 }
 
 // ---------- Quests ----------
@@ -1275,7 +1326,7 @@ function setLayer(L) {
   const bits = Array(MAX_GROUPS).fill(-1);
   if (L) L.groups.forEach((g, i) => { if (i < MAX_GROUPS && groupOn[g.bit] !== false) bits[i] = g.bit; });
   uniforms.uGroupBit.value = bits;
-  renderPanel(); drawHist();
+  renderPanel(); drawHist(); syncUrl();
 }
 
 document.querySelectorAll('.modes button[data-mode]').forEach(b => b.onclick = () => {
@@ -1287,7 +1338,7 @@ document.querySelectorAll('.modes button[data-mode]').forEach(b => b.onclick = (
   if (uniforms.uMode.value === MODE.layers && activeLayer) uniforms.uLayerAt.value = performance.now() / 1000;
   // On a phone the sheet opens only when there is a choice to make: a layer to pick.
   if (!phone.matches || (uniforms.uMode.value === MODE.layers && !activeLayer)) setCollapsed(false);
-  renderPanel(); drawHist();
+  renderPanel(); drawHist(); syncUrl();
 });
 
 // ---------- Timeline ----------
@@ -1453,6 +1504,7 @@ function setLang(l) {
 document.querySelectorAll('.lang [data-lang]').forEach(b => b.onclick = () => setLang(b.dataset.lang));
 applyStaticText();
 renderPanel();
+restoreFromUrl();
 resize();
 document.fonts?.ready.then(drawHist);
 
