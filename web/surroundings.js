@@ -41,7 +41,7 @@ export function createSurroundings(ctx) {
   const root = new THREE.Group(), flat = new THREE.Group(), treeGroup = new THREE.Group(), things = new THREE.Group(), routeGroup = new THREE.Group();
   root.add(flat, treeGroup, things, routeGroup);
   scene.add(root);
-  const S = { only: null, data: null, places: [], ways: null, trees: null, root, flat, treeGroup, things };
+  const S = { only: null, pinHeight: null, data: null, places: [], ways: null, trees: null, root, flat, treeGroup, things };
   const waiting = [];
   S.ready = f => S.data ? f() : waiting.push(f);
   const bin = url => fetch(`data/${url}`).then(r => { if (!r.ok) throw new Error(url); return r.arrayBuffer(); });
@@ -257,9 +257,8 @@ export function createSurroundings(ctx) {
   });
   let on = new Set(), limit = Infinity;
   const v3 = new THREE.Vector3();
-  const project = p => { v3.set(p.x, p.y, p.z).project(camera); return v3.z < 1 ? [(v3.x + 1) / 2 * innerWidth, (1 - v3.y) / 2 * innerHeight] : null; };
-  S.project = (x, y, z) => project({ x, y, z });
-  function choose(dist) {
+  const project = p => { v3.set(p.x, S.pinHeight ?? p.y, p.z).project(camera); return v3.z < 1 ? [(v3.x + 1) / 2 * innerWidth, (1 - v3.y) / 2 * innerHeight] : null; };
+    function choose(dist) {
     const max = Math.min(limit, ctx.phone.matches ? 14 : 44), reach = Math.max(450, dist * 1.1), T = controls.target;
     const picked = [], cells = new Set();
     // Names keep off the page's own furniture.
