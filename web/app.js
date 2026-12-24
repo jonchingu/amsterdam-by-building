@@ -1,14 +1,14 @@
 import * as THREE from './vendor/three.module.js';
 import { MapControls } from './vendor/MapControls.js';
+import { THEME } from './theme.js';
+import { createSurroundings } from './surroundings.js';
+import { createNavigator } from './navigate.js';
+import { startExperience } from './experience.js';
 
 // Colours are authored in sRGB and drawn as they are.
 THREE.ColorManagement.enabled = false;
 
-const SKY = '#e4e8ea';
-const LAND = '#f4f3ef';
-const WATER = '#b5c7c6';
-const MAQUETTE = '#efeee9';
-const GROUP_COLORS = ['#ec0000', '#1f4e8c', '#d99a12', '#2e8b57', '#7b3fa0', '#00909a', '#8c5a2b', '#d6336c'];
+const { sky: SKY, land: LAND, water: WATER, maquette: MAQUETTE, groups: GROUP_COLORS } = THEME;
 const MAX_GROUPS = GROUP_COLORS.length;
 const ATTR_W = 256;
 const WORKERS = Math.min(4, navigator.hardwareConcurrency || 2);
@@ -28,6 +28,7 @@ const attrs = new DataView(attrBuf);
 // English and Dutch. Data carries `<field>_nl` next to each English text; the interface strings are below.
 const NL_UI = {
   'steps': 'stappen',
+  'Stand-in data: construction years and energy labels are invented.': 'Proefgegevens: bouwjaren en energielabels zijn verzonnen.',
   'Best': 'Beste',
   'Your points': 'Je punten',
   'pts': 'pnt',
@@ -93,7 +94,7 @@ const NL_UI = {
   'Wikidata records this building as the place where they died.': 'Volgens Wikidata overleed deze persoon hier.',
   'Period': 'Periode', 'Context layers': 'Contextlagen', 'Floors': 'Verdiepingen', 'Energy': 'Energie',
   'buildings': 'gebouwen', 'Building the city': 'De stad wordt gebouwd',
-  'Drag to turn. Right-drag or Shift-drag to move. Scroll to zoom.': 'Sleep om te draaien. Rechts slepen of Shift-slepen om te verschuiven. Scroll om te zoomen.',
+  'Drag to turn. Right-drag or Shift-drag to move. Scroll to zoom. Press / to search.': 'Sleep om te draaien. Rechts slepen of Shift-slepen om te verschuiven. Scroll om te zoomen. Druk op / om te zoeken.',
   'Show legend': 'Legenda tonen', 'Hide legend': 'Legenda verbergen',
   'Built in': 'Gebouwd in', 'Click a period to see it alone. Paler buildings have an approximate year.': 'Klik op een periode om alleen die te zien. Lichtere gebouwen hebben een geschat bouwjaar.',
   'Storeys': 'Verdiepingen', 'Energy label': 'Energielabel',
@@ -126,6 +127,7 @@ const t = s => (LANG === 'nl' && NL_UI[s]) || s;
 const tr = (o, k) => (LANG === 'nl' && o?.[k + '_nl']) || o?.[k];
 const fmtLocale = () => LANG === 'nl' ? 'nl-NL' : 'en';
 const periods = config.periods;
+THEME.periods?.forEach((c, i) => { periods[i].color = c; });
 
 // ---------- Scene ----------
 const canvas = document.getElementById('scene');
@@ -178,10 +180,12 @@ async function loadPolygons(url) {
 const flat = new THREE.Group();
 scene.add(flat);
 const [landGeo, waterGeo] = await Promise.all([loadPolygons('data/land.bin'), loadPolygons('data/water.bin')]);
-const land = new THREE.Mesh(landGeo, new THREE.MeshBasicMaterial({ color: LAND }));
-const water = new THREE.Mesh(waterGeo, new THREE.MeshBasicMaterial({ color: WATER }));
-land.position.y = -0.05;
-water.position.y = -0.4;
+// Everything flat is painted in order, without depth: the camera never goes below ground, and from ten kilometres up
+// the depth buffer cannot tell a lawn from the path across it. Buildings are drawn after and cover what they stand on.
+const land = new THREE.Mesh(landGeo, new THREE.MeshBasicMaterial({ color: LAND, depthTest: false, depthWrite: false }));
+const water = new THREE.Mesh(waterGeo, THEME.waterMaterial?.(THREE) || new THREE.MeshBasicMaterial({ color: WATER, depthTest: false, depthWrite: false }));
+land.renderOrder = -10;
+water.renderOrder = -9;
 flat.add(land, water);
 
 // ---------- Street and canal names ----------
@@ -195,15 +199,15 @@ function textureFor(L) {
   let t = labelTex.get(L.name + L.water);
   if (t) return t;
   const c = document.createElement('canvas'), ctx = c.getContext('2d');
-  const font = `${L.water ? 'italic 500' : '500'} ${LABEL_PX * 0.62}px "Schibsted Grotesk", sans-serif`;
+  const font = `${L.water ? 'italic 500' : '500'} ${LABEL_PX * 0.62}px ${THEME.font}`;
   ctx.font = font;
   c.width = Math.ceil(ctx.measureText(L.name).width + LABEL_PX * 0.4);
   c.height = LABEL_PX;
   ctx.font = font;
   ctx.textBaseline = 'middle';
   ctx.lineWidth = LABEL_PX * 0.12;
-  ctx.strokeStyle = L.water ? 'rgba(181,199,198,0.85)' : 'rgba(244,243,239,0.85)';
-  ctx.fillStyle = L.water ? '#3c6875' : '#50565b';
+  ctx.strokeStyle = L.water ? THEME.label.waterHalo : THEME.label.halo;
+  ctx.fillStyle = L.water ? THEME.label.water : THEME.label.ink;
   ctx.strokeText(L.name, LABEL_PX * 0.2, LABEL_PX / 2);
   ctx.fillText(L.name, LABEL_PX * 0.2, LABEL_PX / 2);
   t = new THREE.CanvasTexture(c);
@@ -216,7 +220,7 @@ const labelPlane = new THREE.PlaneGeometry(1, 1);
 const labels = labelData.flatMap(L => L.pts.map(([x, z, ang, len, wid]) => ({ L, x, z, ang, len, wid: wid || 20, mesh: null })))
   .sort((a, b) => a.L.tier - b.L.tier || b.len - a.len);
 function updateLabels(dist) {
-  if (!document.fonts.check('500 16px "Schibsted Grotesk"')) return;
+  if (!document.fonts.check(`500 16px ${THEME.font}`)) return;
   // Label height in metres, roughly constant on screen; the canals and main streets read larger.
   const h1 = THREE.MathUtils.clamp(dist * 0.014, 4, 44), h2 = THREE.MathUtils.clamp(dist * 0.01, 3, 15);
   // Names appear only when the camera comes close: canals and main streets first, the rest closer still.
@@ -284,10 +288,14 @@ const uniforms = {
   uBlind: { value: 0 },
   uFogColor: { value: col(SKY) },
   uFog: { value: new THREE.Vector2(9000, 26000) },
+  uSun: { value: new THREE.Vector3(-0.55, 0.55, 0.62).normalize() },
+  uDay: { value: 1 },                              // 1 by day, 0 at night
+  ...THEME.uniforms?.(THREE),
 };
 
 const VERT = /* glsl */`
   in float bld;
+  in float wall;
   uniform sampler2D uAttr;
   uniform float uYear, uYearFrom, uMode, uHover, uSelected, uBlind, uNow, uBorn, uPlaying, uRise, uLayerAt;
   uniform vec3 uPalette[${periods.length}];
@@ -299,6 +307,8 @@ const VERT = /* glsl */`
   out vec3 vColor;
   out vec3 vWorld;
   out float vGid;
+  out float vAlong;
+  flat out vec3 vWall;   // the wall's length and height in metres (from its last vertex; length 0 on a roof), building seed
 
   vec3 floorsRamp(float f) {
     float t = clamp(log(f) / log(40.0), 0.0, 1.0);
@@ -368,6 +378,8 @@ const VERT = /* glsl */`
     else if (uBlind > 0.5 && uBlind < 1.5) c = uMaquette;
     if (vGid == uHover || (vGid == uSelected && uBlind < 0.5)) c = mix(c, vec3(0.0), 0.35);
     vColor = c;
+    vAlong = wall / 10.0;
+    vWall = vec3(wall / 10.0, position.y / 10.0, seed);
     vec4 w = modelMatrix * vec4(p, 1.0);
     vWorld = w.xyz;
     gl_Position = projectionMatrix * viewMatrix * w;
@@ -378,24 +390,44 @@ const FRAG = /* glsl */`
   precision highp float;
   uniform vec3 uFogColor;
   uniform vec2 uFog;
+  uniform vec3 uSun;
+  uniform float uDay, uNow, uMode;
   in vec3 vColor;
   in vec3 vWorld;
   in float vGid;
+  in float vAlong;
+  flat in vec3 vWall;
   out vec4 outColor;
+
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  // Windows are drawn, not surveyed: bays of about 2.6 m centred on each wall, a row per 3.2 m of height.
+  // x: glass, y: the frame around it, z: a number per window. Too small to see, they melt into their average tone.
+  vec3 windows(float px) {
+    float len = vWall.x, top = vWall.y;
+    if (len < 1.8 || top < 2.6) return vec3(0.0);
+    vec2 n = vec2(max(1.0, floor(len / 2.6)), max(1.0, floor(top / 3.2 + 0.4)));
+    vec2 size = vec2(len, top) / n, at = vec2(vAlong, vWorld.y) / size, f = fract(at);
+    vec2 row = floor(at);
+    vec2 lo = row.y < 0.5 ? vec2(0.2, 0.1) : vec2(0.27, 0.24), hi = row.y < 0.5 ? vec2(0.8, 0.8) : vec2(0.73, 0.82);
+    vec2 aa = vec2(px) / size + 0.001, rim = 0.16 / size;
+    vec2 g = smoothstep(lo - aa, lo + aa, f) * (1.0 - smoothstep(hi - aa, hi + aa, f));
+    vec2 o = smoothstep(lo - rim - aa, lo - rim + aa, f) * (1.0 - smoothstep(hi + rim - aa, hi + rim + aa, f));
+    float glass = g.x * g.y, frame = o.x * o.y - glass;
+    float far = smoothstep(0.35, 0.9, px), above = step(vWorld.y, top);
+    return vec3(mix(glass, 0.27, far) * above, frame * (1.0 - far) * above, hash(row + vWall.z * 91.0));
+  }
+  ${THEME.shade}
+
   void main() {
     #ifdef PICK
       float id = vGid + 1.0;
       outColor = vec4(mod(id, 256.0), mod(floor(id / 256.0), 256.0), floor(id / 65536.0), 255.0) / 255.0;
     #else
-      vec3 n = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
-      // Low afternoon sun from the south-west, a soft sky from above.
-      float sun = max(dot(n, normalize(vec3(-0.55, 0.55, 0.62))), 0.0);
-      float light = n.y > 0.9 ? 1.04 : 0.66 + 0.34 * sun;
-      float foot = mix(0.82, 1.0, clamp(vWorld.y / 12.0, 0.0, 1.0));
-      vec3 c = vColor * light * foot;
+      vec3 dx = dFdx(vWorld), dy = dFdy(vWorld);
+      vec3 n = normalize(cross(dx, dy));
       float d = length(vWorld - cameraPosition);
-      c = mix(c, uFogColor, smoothstep(uFog.x, uFog.y, d));
-      outColor = vec4(c, 1.0);
+      vec3 c = shade(vColor, n, max(length(dx), length(dy)), d);
+      outColor = vec4(mix(c, uFogColor, smoothstep(uFog.x, uFog.y, d)), 1.0);
     #endif
   }
 `;
@@ -412,6 +444,7 @@ function makeMaterial(tex, pick, born) {
 }
 
 // ---------- Tiles ----------
+const PICK_LAYER = 1; // the picking pass sees buildings only
 const meshes = [];
 let loaded = 0;
 const queue = [...config.tiles];
@@ -421,6 +454,7 @@ function addTile(m) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(m.pos, 3));
   g.setAttribute('bld', new THREE.BufferAttribute(m.bld, 1));
+  g.setAttribute('wall', new THREE.BufferAttribute(m.wall, 1));
   g.setIndex(new THREE.BufferAttribute(m.idx, 1));
   const rows = Math.ceil(m.nB / ATTR_W);
   const data = new Float32Array(ATTR_W * 2 * rows * 4);
@@ -432,6 +466,7 @@ function addTile(m) {
   mesh.userData = { draw: mesh.material, pick: makeMaterial(tex, true, born) };
   mesh.scale.setScalar(0.1);
   mesh.position.set(m.origin[0], 0, m.origin[1]);
+  mesh.layers.enable(PICK_LAYER);
   scene.add(mesh);
   meshes.push(mesh);
 }
@@ -462,17 +497,15 @@ function pick(x, y) {
   const w = renderer.domElement.clientWidth, h = renderer.domElement.clientHeight;
   camera.setViewOffset(w, h, x, y, 1, 1);
   for (const m of meshes) m.material = m.userData.pick;
-  flat.visible = false;
-  labelGroup.visible = false;
+  camera.layers.set(PICK_LAYER);
   renderer.setRenderTarget(pickTarget);
   renderer.setClearColor(0x000000, 0);
   renderer.clear();
   renderer.render(scene, camera);
   renderer.readRenderTargetPixels(pickTarget, 0, 0, 1, 1, pickPixel);
   renderer.setRenderTarget(null);
-  renderer.setClearColor(SKY, 1);
-  flat.visible = true;
-  labelGroup.visible = true;
+  renderer.setClearColor(uniforms.uFogColor.value, 1);
+  camera.layers.set(0);
   for (const m of meshes) m.material = m.userData.draw;
   camera.clearViewOffset();
   return pickPixel[0] + pickPixel[1] * 256 + pickPixel[2] * 65536 - 1;
@@ -753,7 +786,7 @@ canvas.addEventListener('pointerup', e => {
   const gid = pick(e.clientX, e.clientY);
   if (quest && !solved && qStep().kind === 'where') { whereClick(e.clientX, e.clientY); return; }
   if (quest && !solved && qStep().kind === 'find') { questClick(gid); return; }
-  if (cardsLocked()) return;
+  if (cardsLocked() || ctx.onTap?.(e, gid)) return;
   pinCard(gid === pinnedGid ? -1 : gid, e.clientX, e.clientY);
 });
 canvas.addEventListener('pointerleave', () => { pointer = null; if (pinnedGid < 0) card.hidden = true; uniforms.uHover.value = -1; });
@@ -848,6 +881,7 @@ function challengeFromUrl() {
 }
 function cityReady() {
   cityLoaded = true;
+  surroundings.load();
   if (pendingQuest) { const q = pendingQuest; pendingQuest = null; startQuest(q, 0, 0, []); }
 }
 
@@ -1356,7 +1390,7 @@ function drawHist() {
   }
   hctx.globalAlpha = 1;
   hctx.fillStyle = '#5d6266';
-  hctx.font = '500 11px "Schibsted Grotesk", sans-serif';
+  hctx.font = `500 11px ${THEME.font}`;
   const step = w < 500 ? 200 : 100;
   for (let y = Math.ceil(T0 / step) * step; y <= T1; y += step) hctx.fillText(y, Math.min(w - 28, Math.max(0, xOf(y) - 13)), h - 4);
   hctx.fillStyle = '#000';
@@ -1429,7 +1463,7 @@ function applyStaticText() {
   document.querySelectorAll('.modes button[data-mode]').forEach(b => { b.textContent = t(b.dataset.label); });
   document.querySelector('.quests-open span').textContent = t('Quests');
   document.querySelector('.tally-count').childNodes[1].textContent = ' ' + t('buildings');
-  document.querySelector('.howto').textContent = t('Drag to turn. Right-drag or Shift-drag to move. Scroll to zoom.');
+  document.querySelector('.howto').textContent = t('Drag to turn. Right-drag or Shift-drag to move. Scroll to zoom. Press / to search.');
   const ld = document.getElementById('loading'); if (ld.firstChild) ld.firstChild.textContent = t('Building the city') + ' ';
   playBtn.setAttribute('aria-label', t(playing ? 'Pause' : "Play the city's growth"));
   document.querySelectorAll('.lang [data-lang]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === LANG));
@@ -1446,6 +1480,7 @@ function setLang(l) {
   try { localStorage.setItem('lang', l); } catch {}
   const u = new URL(location.href); u.searchParams.set('lang', l); history.replaceState(null, '', u);
   applyStaticText(); renderPanel(); drawHist();
+  ctx.languageChanged.forEach(f => f());
   if (pinnedGid >= 0) pinCard(pinnedGid, ...lastPin);
   if (quest && !questEl.hidden && !questEl.classList.contains('done')) renderQuest();
   if (questsDlg.open) renderQuestList();
@@ -1456,13 +1491,30 @@ renderPanel();
 resize();
 document.fonts?.ready.then(drawHist);
 
-let frame = 0;
+// ---------- Surroundings and the way of moving around ----------
+// What this page shares with the modules: surroundings.js draws what stands between the buildings, navigate.js adds the
+// keyboard and the search, experience.js is the part that differs from one design of this page to another.
+const ctx = {
+  THREE, THEME, scene, camera, controls, renderer, canvas, uniforms, config, periods, phone, meshes, water, land, attrs,
+  t, tr, esc, fmt, link, L10, lang: () => LANG, addText: nl => Object.assign(NL_UI, nl),
+  building, periodOf, flyTo, goHome, pinCard, pick, gidOf, setModeNamed, collapsePanelOnPhone, wikiOf: gid => wiki[building(gid).wk],
+  startPlay, stopPlay, questing: () => !!quest, cardsLocked,
+  labels, frames: [], languageChanged: [], held: false, noHover: false,
+};
+const surroundings = ctx.surroundings = createSurroundings(ctx);
+ctx.navigator = createNavigator(ctx);
+startExperience(ctx);
+if (config.demo) document.body.insertAdjacentHTML('beforeend', `<p class="demo-note">${t('Stand-in data: construction years and energy labels are invented.')}</p>`);
+
+let frame = 0, before = performance.now();
 renderer.setAnimationLoop(now => {
   frame++;
-  stepFlight(now);
+  const dt = Math.min(0.1, Math.max(0, (now - before) / 1000)); before = now;
+  if (!ctx.held) stepFlight(now);
   uniforms.uNow.value = now / 1000;
   uniforms.uMask.value = maskTarget;
-  controls.update();
+  if (!ctx.held) controls.update();
+  for (const f of ctx.frames) f(now, dt);
   const dist = camera.position.distanceTo(controls.target);
   uniforms.uFog.value.set(dist * 1.6, dist * 4);
   if (frame % 6 === 0) updateLabels(dist);
@@ -1474,7 +1526,7 @@ renderer.setAnimationLoop(now => {
     if (t >= 1) stopPlay();
     drawHist();
   }
-  if (pointer && !dragging && frame % 3 === 0) {
+  if (pointer && !dragging && !ctx.held && !ctx.noHover && frame % 3 === 0) {
     const gid = pick(pointer[0], pointer[1]);
     uniforms.uHover.value = gid;
     showCard(gid, pointer[0], pointer[1]);
@@ -1483,4 +1535,4 @@ renderer.setAnimationLoop(now => {
 });
 
 
-window.__dbg = { pick, uniforms, camera, controls, setLayer, layers, pinCard, showCard, building, labelGroup, labels, flyTo, startPlay, gidOf, questClick, startQuest, get quests() { return quests; } };
+window.__dbg = { ctx, surroundings, pick, uniforms, camera, controls, setLayer, layers, pinCard, showCard, building, labelGroup, labels, flyTo, startPlay, gidOf, questClick, startQuest, get quests() { return quests; } };

@@ -371,3 +371,27 @@ h1 { margin: 0; font-size: clamp(34px, 4.4vw, 56px); font-weight: 800; letter-sp
     padding: 4px 11px; border: 0; border-radius: 999px; background: var(--paper); font-size: 12px; font-weight: 600; }
 }
 @media (prefers-reduced-motion: reduce) { .quest .q-feedback.miss, .q-stamp { animation: none; } }
+
+/* Places on the map (surroundings.js): a pin and a name, standing on their spot. */
+.places { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+.place { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 5px; margin: -13px 0 0 -13px; padding: 0; border: 0;
+  background: none; cursor: pointer; pointer-events: auto; font-size: 12px; font-weight: 600; white-space: nowrap; will-change: transform; }
+.place[hidden] { display: none; }
+.place svg { width: 26px; height: 26px; padding: 5px; border-radius: 50%; background: var(--paper); box-shadow: 0 1px 4px rgba(30, 40, 50, .3); }
+.place span { max-width: 130px; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 0 3px var(--paper), 0 0 3px var(--paper), 0 0 3px var(--paper); }
+body.questing .places { display: none; }
+
+/* Search. */
+.search { border: 0; border-radius: 12px; padding: 0; width: min(520px, calc(100vw - 24px)); margin: 14vh auto auto; background: var(--paper); color: var(--ink);
+  box-shadow: 0 20px 60px rgba(30, 40, 50, .3); }
+.search::backdrop { background: rgba(30, 40, 50, .18); }
+.search input { width: 100%; border: 0; background: none; color: inherit; font: inherit; font-size: 18px; padding: 16px 18px; outline: 0; }
+.search ul { list-style: none; margin: 0; padding: 0 8px; max-height: 50vh; overflow-y: auto; }
+.search li:last-child { margin-bottom: 8px; }
+.search li { display: flex; justify-content: space-between; gap: 14px; padding: 9px 10px; border-radius: 8px; cursor: pointer; }
+.search li b { font-weight: 600; }
+.search li span { color: var(--muted); font-size: 13px; flex: none; }
+.search li[aria-selected="true"], .search li[role="option"]:hover { background: var(--sky); }
+.search .none { color: var(--muted); cursor: default; }
+.demo-note { position: fixed; left: 50%; bottom: 122px; transform: translateX(-50%); margin: 0; padding: 3px 10px; border-radius: 5px; background: #ffe08a; color: #3a2b00;
+  font-size: 12px; pointer-events: none; white-space: nowrap; }

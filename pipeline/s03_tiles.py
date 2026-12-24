@@ -3,7 +3,7 @@
 Local frame: metres from the Dam, x east, z south (three.js, y up).
 Tile layout (little-endian, every section 4-byte aligned):
   header  u32 magic, nB, nP, nR, nV; f32 originX, originZ
-  B       u32 gid[nB]; i16 year[nB]; u8 flag[nB]; u8 period[nB]; u8 floors[nB]; u8 energy[nB] (0 none, 1 G … 12 A+++++);
+  B       u32 gid[nB]; i16 year[nB]; u8 flag[nB] (date flag | roof type << 4); u8 period[nB]; u8 floors[nB]; u8 energy[nB] (0 none, 1 G … 12 A+++++);
           u32 lay0[nB]; u32 lay1[nB] (layer bits, see s05_layers); u32 partStart[nB+1]
   P       f32 height[nP]; u32 ringStart[nP+1]
   R       u32 vertStart[nR+1]; u8 hole[nR]
@@ -26,6 +26,8 @@ TILE = 600.0
 SIMPLIFY = 0.25
 OUT = Path("web/data")
 MAGIC = 0x33424241  # 'ABB3'
+# 3D BAG's roof type: the viewer gives pitched roofs a ridge and guesses where the type is unknown (0).
+ROOF = {"horizontal": 1, "multiple horizontal": 1, "slanted": 2}
 ENERGY = ["G", "F", "E", "D", "C", "B", "A", "A+", "A++", "A+++", "A++++", "A+++++"]
 
 
@@ -106,7 +108,7 @@ def main():
     index = []
     for (tx, tz), grp in b.groupby(["tx", "tz"]):
         origin = np.array([tx * TILE, tz * TILE])
-        rows = [dict(gid=gid[r.identificatie], year=int(r.year), flag=int(r.date_flag),
+        rows = [dict(gid=gid[r.identificatie], year=int(r.year), flag=int(r.date_flag) | ROOF.get(r.b3_dak_type, 0) << 4,
                      period=int(r.period), floors=int(r.floors),
                      lay0=int(r.lay0), lay1=int(r.lay1), energy=int(r.energy), parts=parts[r.identificatie])
                 for r in grp.itertuples()]
