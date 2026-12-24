@@ -41,7 +41,7 @@ export function createSurroundings(ctx) {
   const root = new THREE.Group(), flat = new THREE.Group(), treeGroup = new THREE.Group(), things = new THREE.Group(), routeGroup = new THREE.Group();
   root.add(flat, treeGroup, things, routeGroup);
   scene.add(root);
-  const S = { data: null, places: [], ways: null, trees: null, root, flat, treeGroup, things };
+  const S = { only: null, data: null, places: [], ways: null, trees: null, root, flat, treeGroup, things };
   const waiting = [];
   S.ready = f => S.data ? f() : waiting.push(f);
   const bin = url => fetch(`data/${url}`).then(r => { if (!r.ok) throw new Error(url); return r.arrayBuffer(); });
@@ -265,7 +265,7 @@ export function createSurroundings(ctx) {
     // Names keep off the page's own furniture.
     const taken = [...document.querySelectorAll('.masthead, .panel, .modes, .tally, .lang, [data-solid]')].filter(e => e.offsetWidth).map(e => e.getBoundingClientRect());
     if (dist < 5200 && !ctx.questing()) {
-      const near = S.places.filter(p => on.has(p.kind) && Math.abs(p.x - T.x) < reach && Math.abs(p.z - T.z) < reach)
+      const near = S.places.filter(p => on.has(p.kind) && (!S.only || S.only(p)) && Math.abs(p.x - T.x) < reach && Math.abs(p.z - T.z) < reach)
         .sort((a, b) => a.rank - b.rank);
       for (const p of near) {
         if (picked.length >= max) break;
@@ -303,10 +303,11 @@ export function createSurroundings(ctx) {
     S.route = r;
     routeGroup.children.forEach(m => m.geometry.dispose()); routeGroup.clear();
     if (!r) return;
-    for (const [w, c, o] of [[9, THEME.routeCase || '#ffffff', -4], [5.5, THEME.route, -3]]) {
+    // Three widths in metres, for near, middling and far: the line stays about as thick on the screen.
+    for (const [k, w] of [3.2, 8, 20].entries()) for (const [extra, c, o] of [[1.6, THEME.routeCase || '#ffffff', -4], [1, THEME.route, -3]]) {
       const out = { pos: [], col: [], idx: [] };
-      ribbon(r.pts, w, new THREE.Color(c).toArray(), out);
-      addFlat(new Float32Array(out.pos), new Float32Array(out.col), new Uint32Array(out.idx), o, routeGroup);
+      ribbon(r.pts, w * extra, new THREE.Color(c).toArray(), out);
+      addFlat(new Float32Array(out.pos), new Float32Array(out.col), new Uint32Array(out.idx), o, routeGroup).userData.size = k;
     }
   };
   // Distance along a route → a point on it and the direction there.
@@ -340,6 +341,7 @@ export function createSurroundings(ctx) {
   let tick = 0;
   ctx.frames.push(() => {
     const dist = camera.position.distanceTo(controls.target), c = camera.position;
+    for (const m of routeGroup.children) m.visible = m.userData.size === (dist < 750 ? 0 : dist < 2600 ? 1 : 2);
     if (tick++ % 14 === 0) {
       choose(dist);
       const high = c.y;
