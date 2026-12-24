@@ -1499,7 +1499,7 @@ const ctx = {
   t, tr, esc, fmt, link, L10, lang: () => LANG, addText: nl => Object.assign(NL_UI, nl),
   building, periodOf, flyTo, goHome, pinCard, pick, gidOf, setModeNamed, collapsePanelOnPhone, wikiOf: gid => wiki[building(gid).wk],
   startPlay, stopPlay, questing: () => !!quest, cardsLocked,
-  toLatLon, labels, frames: [], languageChanged: [], held: false, noHover: false,
+  toLatLon, labels, frames: [], languageChanged: [], held: false, noHover: false, viewDistance: null,
 };
 const surroundings = ctx.surroundings = createSurroundings(ctx);
 ctx.navigator = createNavigator(ctx);
@@ -1515,7 +1515,8 @@ renderer.setAnimationLoop(now => {
   uniforms.uMask.value = maskTarget;
   if (!ctx.held) controls.update();
   for (const f of ctx.frames) f(now, dt);
-  const dist = camera.position.distanceTo(controls.target);
+  // How far one looks: fog and street names follow it. Down in the street that is more than the distance to the target.
+  const dist = ctx.viewDistance ?? camera.position.distanceTo(controls.target);
   uniforms.uFog.value.set(dist * 1.6, dist * 4);
   if (frame % 6 === 0) updateLabels(dist);
   if (playing) {
