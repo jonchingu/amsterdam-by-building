@@ -273,7 +273,7 @@ export function createSurroundings(ctx) {
         if (!s || s[0] < 24 || s[0] > innerWidth - 24 || s[1] < 90 || s[1] > innerHeight - 120) continue;
         if (taken.some(r => s[0] > r.left - 90 && s[0] < r.right + 16 && s[1] > r.top - 16 && s[1] < r.bottom + 16)) continue;
         const cx = Math.floor(s[0] / 110), cy = Math.floor(s[1] / 54);
-        if ([-1, 0, 1].some(i => [-1, 0, 1].some(j => (i === 0 || j === 0) && cells.has(`${cx + i},${cy + j}`)))) continue;
+        if ([-1, 0, 1].some(i => [-1, 0, 1].some(j => cells.has(`${cx + i},${cy + j}`)))) continue;
         cells.add(`${cx},${cy}`); picked.push(p);
       }
     }
