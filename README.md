@@ -9,6 +9,19 @@ A non-commercial project, made for curiosity and learning. Inspired by Sasha Bog
 **Want to add a layer?** See [CONTRIBUTING.md](CONTRIBUTING.md). A layer can be a hand-picked list of buildings with a story
 each, or a rule over an open dataset.
 
+## This design: Speelstad
+
+A city you play. The model is a toy left out in the sun: bright blocks, real shadows, windows that light up after dark, and
+controls that look like Dutch street signs.
+
+- **Ride** (*Ride here*, or `B`): arrows or WASD, Shift to sprint, Space for the bell, Esc to get off; drag on a phone. Walls
+  stop you. Ride into a canal and the bike turns into a boat.
+- **The stamp card** fills as you pass cafes, bakeries, museums, parks, bookshops, water taps and art. Coffee gives a tailwind.
+- **Time trials** run the running routes against the clock, gate by gate. Best times and stamps stay in your browser.
+- **The hour of the day** moves the sun, the shadows and the street lamps.
+
+Its files: `web/theme.js`, `web/experience.js`, `web/design.css`, `web/daylight.js`, `web/ground.js`, `web/vehicle.js`.
+
 ## How it works
 
 ```
