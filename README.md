@@ -9,6 +9,18 @@ A non-commercial project, made for curiosity and learning. Inspired by Sasha Bog
 **Want to add a layer?** See [CONTRIBUTING.md](CONTRIBUTING.md). A layer can be a hand-picked list of buildings with a story
 each, or a rule over an open dataset.
 
+## This design: Atlas
+
+A city you read. The model is drawn, not lit: ink edges, hatched shade, flat tints, engraved water, and ages coloured as geologists
+colour strata. Nothing plays by itself; the reader works two instruments.
+
+- **The strip** lays a running route out straight, with every building you pass on its left and right by height and age, plus
+  trees, water taps and cafes. Drag along it and the map follows, or press *Run it*.
+- **The circle** (*Within a walk*, or `C`) counts everything within 5, 10 or 15 minutes on foot and fades the rest of the sheet.
+- The frame is a scale: each bar is a round number of metres. The compass turns the map; *2D* looks straight down.
+
+Its files: `web/theme.js`, `web/experience.js`, `web/design.css`.
+
 ## How it works
 
 ```
