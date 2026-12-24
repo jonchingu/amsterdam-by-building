@@ -183,7 +183,7 @@ const [landGeo, waterGeo] = await Promise.all([loadPolygons('data/land.bin'), lo
 // Everything flat is painted in order, without depth: the camera never goes below ground, and from ten kilometres up
 // the depth buffer cannot tell a lawn from the path across it. Buildings are drawn after and cover what they stand on.
 const land = new THREE.Mesh(landGeo, new THREE.MeshBasicMaterial({ color: LAND, depthTest: false, depthWrite: false }));
-const water = new THREE.Mesh(waterGeo, THEME.waterMaterial?.(THREE) || new THREE.MeshBasicMaterial({ color: WATER, depthTest: false, depthWrite: false }));
+const water = new THREE.Mesh(waterGeo, new THREE.MeshBasicMaterial({ color: WATER, depthTest: false, depthWrite: false }));
 land.renderOrder = -10;
 water.renderOrder = -9;
 flat.add(land, water);
@@ -1499,7 +1499,7 @@ const ctx = {
   t, tr, esc, fmt, link, L10, lang: () => LANG, addText: nl => Object.assign(NL_UI, nl),
   building, periodOf, flyTo, goHome, pinCard, pick, gidOf, setModeNamed, collapsePanelOnPhone, wikiOf: gid => wiki[building(gid).wk],
   startPlay, stopPlay, questing: () => !!quest, cardsLocked,
-  labels, frames: [], languageChanged: [], held: false, noHover: false,
+  toLatLon, labels, frames: [], languageChanged: [], held: false, noHover: false,
 };
 const surroundings = ctx.surroundings = createSurroundings(ctx);
 ctx.navigator = createNavigator(ctx);

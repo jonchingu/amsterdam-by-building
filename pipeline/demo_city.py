@@ -53,7 +53,7 @@ def main():
     print(len(b), "buildings,", len(named), "named")
 
     OUT.mkdir(parents=True, exist_ok=True)
-    index, blobs = [], []
+    index = []
     tx, tz = np.floor(c[:, 0] / TILE).astype(int), np.floor(c[:, 1] / TILE).astype(int)
     for (x, z), rows in pd.DataFrame(dict(tx=tx, tz=tz)).groupby(["tx", "tz"]).groups.items():
         origin = np.array([x * TILE, z * TILE])
