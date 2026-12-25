@@ -22,6 +22,7 @@ const LIGHT = /* glsl */`
 export const THEME = {
   sky: '#bfe4f6', land: '#efe3cc', water: '#4da7c9', maquette: '#f4eee2',
   periods: ['#8a3a2e', '#c8503a', '#e47c4c', '#f2a24a', '#f8ca4c', '#a8c65b', '#4cb08a', '#3b95bb', '#5a76cc', '#9b6cc4'],
+  near: ['#d8202a', '#0b4ea2', '#8446a8', '#2f9e5a'],   // nearby.js: food and drink, daily needs, culture, outdoors
   groups: ['#d8202a', '#0b4ea2', '#f2a21b', '#2f9e5a', '#8446a8', '#0aa0aa', '#9a6330', '#e64980'],
   font: '"Overpass", sans-serif',
   label: { ink: '#4a4238', halo: 'rgba(239,227,204,0.85)', water: '#ffffff', waterHalo: 'rgba(40,120,155,0.7)' },

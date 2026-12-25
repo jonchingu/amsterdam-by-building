@@ -281,7 +281,7 @@ export function startExperience(ctx) {
   });
   addEventListener('resize', () => { if (riding) { camera.fov = innerWidth < innerHeight ? 72 : 56; camera.updateProjectionMatrix(); } });
   ctx.navigator.onGo = h => { if (riding) { const p = nearestStreet(h.x, h.z); if (p) mount(p); return true; } if (h.route) { race(h.route); return true; } return false; };
-  S.onPlace = p => { if (!riding) { ctx.pinCard(-1); ctx.flyTo(p.x, p.z, null, 260); } };
+  S.onPlace = p => { if (!riding) { ctx.pinCard(-1); ctx.flyTo(p.x, p.z, () => ctx.openPlace(p), 260); } };
   ctx.languageChanged.push(() => { if (riding) mount(R); drawYard(); });
   new MutationObserver(() => { if (document.body.classList.contains('questing') && riding) dismount(); }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   window.__play = { R, mount, dismount, race, day, ground, stamps: () => stamps, setHour };
