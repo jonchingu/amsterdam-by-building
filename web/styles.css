@@ -160,6 +160,17 @@ h1 { margin: 0; font-size: clamp(34px, 4.4vw, 56px); font-weight: 800; letter-sp
 .card .residents blockquote { margin: 4px 0 0; padding-left: 10px; border-left: 2px solid var(--rule); font-size: 12px; line-height: 1.5; color: #3e4448; }
 .card .photo.inline { margin: 0 -16px -10px; }
 .card .photo.inline img { border-radius: 0; }
+.card .near:empty { display: none; }
+.card .near-head { display: flex; justify-content: space-between; align-items: center; } .card .near-head h4 { margin: 0; } .card .spots + .near-head { margin-top: 10px; }
+.card .near button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; } .card .near button:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.card .near-head button { padding: 3px 7px; font-size: 12px; color: var(--muted); } .card .near-head button[aria-pressed="true"] { color: var(--ink); font-weight: 700; box-shadow: inset 0 -2px 0 var(--ink); }
+.card .near svg { width: 16px; height: 16px; flex: none; }
+.card .kinds { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 4px; } .card .kinds button { display: inline-flex; align-items: center; gap: 4px; padding: 3px 7px; font-size: 12px; border: 1px solid var(--rule); border-radius: 5px; font-variant-numeric: tabular-nums; }
+.card .kinds button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.card .spots { list-style: none; margin: 0 -6px; padding: 0; } .card .spots button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 6px; text-align: left; border-radius: 5px; }
+.card .spots button:hover, .card .spots .on button { background: rgba(0, 0, 0, .06); } .card .spots b { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card .spots i { font-style: normal; color: var(--muted); font-variant-numeric: tabular-nums; } .card .spots p { margin: 2px 6px 6px 30px; font-size: 12px; line-height: 1.45; color: var(--muted); }
+.card .near .on-map { width: 100%; margin-top: 8px; padding: 8px; font-weight: 700; border: 1px solid var(--ink); border-radius: 6px; } .card .near .on-map[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 .card .hint { margin: 0; padding: 8px 16px 12px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--rule); }
 
 /* How to move: a quiet line under the timeline's right end. */
