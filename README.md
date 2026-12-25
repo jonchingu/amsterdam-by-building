@@ -67,6 +67,10 @@ The page itself: `app.js` (city, cards, quests, timeline), `surroundings.js` (wh
 
 Raw downloads (`data/`) and generated output (`web/data/`) are not in the repository: they are large and rebuilt by the pipeline.
 
+**Tile formats.** The viewer reads two. `s03_tiles` here writes 'ABB3', flat-topped LoD 1.3 blocks, and `worker.js` adds a
+gable where the roof type or the building's age and size call for one. The live site serves 'ABB4', where a building can carry
+its measured LoD 2.2 roof; the step that writes it is not in this repository.
+
 ## Data decisions
 
 - **Years.** BAG gives every building a construction year but not always a true one: 729 carry the placeholder 1005,

@@ -1,4 +1,6 @@
-// Turns one binary tile into an extruded mesh. Positions stay in decimetres from the tile origin.
+// Turns one binary tile into a mesh. Positions stay in decimetres from the tile origin. Two tile formats:
+// 'ABB3' (s03_tiles) holds LoD 1.3 prisms. 'ABB4' adds a height to every vertex, and a part of height -1 is then one
+// face of the measured LoD 2.2 roof.
 import { ShapeUtils, Vector2 } from './vendor/three.core.js';
 
 function parse(buf) {
@@ -7,7 +9,7 @@ function parse(buf) {
   const origin = [h.getFloat32(20, true), h.getFloat32(24, true)];
   let o = 28;
   const take = (Type, n) => { const a = new Type(buf, o, n); o += Math.ceil(n * Type.BYTES_PER_ELEMENT / 4) * 4; return a; };
-  return {
+  const t = {
     nB, origin,
     gid: take(Uint32Array, nB), year: take(Int16Array, nB), flag: take(Uint8Array, nB),
     period: take(Uint8Array, nB), floors: take(Uint8Array, nB), energy: take(Uint8Array, nB),
@@ -15,6 +17,8 @@ function parse(buf) {
     height: take(Float32Array, nP), ringStart: take(Uint32Array, nP + 1),
     vertStart: take(Uint32Array, nR + 1), hole: take(Uint8Array, nR), xz: take(Int16Array, 2 * nV),
   };
+  t.y = h.getUint32(0, true) === 0x34424241 ? take(Int16Array, nV) : null;
+  return t;
 }
 
 // Roofs. The roof type sits in bits 4–5 of the flag byte (s03_tiles): 1 flat, 2 pitched, 0 unknown. An unknown roof is
@@ -49,7 +53,7 @@ function build(t) {
   let nVert = 0, nIdx = 0;
   for (let r = 0; r < t.hole.length; r++) {
     const n = t.vertStart[r + 1] - t.vertStart[r];
-    nVert += n * 5 + 6; nIdx += n * 9 + 6;
+    nVert += n * 6 + 6; nIdx += n * 12 + 6;
   }
   const pos = new Int16Array(nVert * 3), bld = new Uint16Array(nVert), wall = new Uint16Array(nVert), idx = new Uint32Array(nIdx);
   let v = 0, k = 0;
@@ -61,8 +65,35 @@ function build(t) {
     tri(o, o + 1, o + 2); tri(o + 3, o, o + 2);
     return [o, w];
   };
+  // A measured roof: its faces, and a wall under every edge that only one face has.
+  function measured(b) {
+    const edges = new Map(), X = i => t.xz[2 * i], Z = i => t.xz[2 * i + 1];
+    for (let p = t.partStart[b]; p < t.partStart[b + 1]; p++) {
+      const contour = [], holes = [], ids = [];
+      for (let r = t.ringStart[p]; r < t.ringStart[p + 1]; r++) {
+        const s = t.vertStart[r], e = t.vertStart[r + 1], ring = [];
+        for (let i = s; i < e; i++) {
+          const j = i + 1 < e ? i + 1 : s, a = `${X(i)},${Z(i)},${t.y[i]}`, c = `${X(j)},${Z(j)},${t.y[j]}`, key = a < c ? `${a}|${c}` : `${c}|${a}`;
+          const seen = edges.get(key); if (seen) seen.n++; else edges.set(key, { n: 1, i, j });
+          ring.push(new Vector2(X(i), Z(i))); ids.push(i);
+        }
+        if (!t.hole[r] && !contour.length) contour.push(...ring); else holes.push(ring);
+      }
+      if (contour.length < 3) continue;
+      const o = v;
+      for (const i of ids) put(b, X(i), t.y[i], Z(i));
+      for (const f of ShapeUtils.triangulateShape(contour, holes)) tri(o + f[0], o + f[1], o + f[2]);
+    }
+    for (const { n, i, j } of edges.values()) {
+      if (n > 1 || (X(i) === X(j) && Z(i) === Z(j))) continue;
+      const low = Math.min(t.y[i], t.y[j]), [o, w] = side(b, { x: X(i), y: Z(i) }, { x: X(j), y: Z(j) }, low);
+      // A sloping edge: the windows stop at its low end, a plain triangle fills the rest.
+      if (t.y[i] !== t.y[j]) { const up = t.y[i] > t.y[j]; tri(put(b, X(up ? i : j), t.y[up ? i : j], Z(up ? i : j), up ? 0 : w), o + 3, o + 2); }
+    }
+  }
   for (let b = 0; b < t.nB; b++) {
-    const roof = t.flag[b] >> 4;
+    if (t.y && t.partStart[b + 1] > t.partStart[b] && t.height[t.partStart[b]] < 0) { measured(b); continue; }
+    const roof = t.y ? ROOF_FLAT : t.flag[b] >> 4;   // with measured roofs at hand, a prism is a flat roof
     for (let p = t.partStart[b]; p < t.partStart[b + 1]; p++) {
       const top = Math.round(t.height[p] * 10);
       const rings = [];
