@@ -7,6 +7,7 @@ const LENS = /* glsl */`
 export const THEME = {
   sky: '#f7f9f8', land: '#fdfdfb', water: '#cfe5f1', maquette: '#f0f0ec',
   periods: ['#6b2d5c', '#a63a63', '#d8607a', '#ea9272', '#f2c063', '#bcc35c', '#72b081', '#52a0b0', '#6283c3', '#917fc8'],
+  near: ['#d6006c', '#1f4e8c', '#7b3fa0', '#2e8b57'],   // nearby.js: food and drink, daily needs, culture, outdoors
   groups: ['#d6006c', '#1f4e8c', '#d99a12', '#2e8b57', '#7b3fa0', '#00909a', '#8c5a2b', '#e4572e'],
   font: '"Alegreya Sans", sans-serif',
   label: { ink: '#13203b', halo: 'rgba(253,253,251,0.9)', water: '#1d6a94', waterHalo: 'rgba(207,229,241,0.9)' },

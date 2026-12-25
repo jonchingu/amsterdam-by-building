@@ -296,7 +296,7 @@ export function startExperience(ctx) {
   ctx.navigator.onGo = h => { if (h.route) { openStrip(h.route); return true; } if (h.place) { shown.add(h.place.kind); S.show(shown); drawIndex(); } return false; };
   S.onPlace = p => {
     ctx.pinCard(-1);
-    ctx.flyTo(p.x, p.z, null, 300);
+    ctx.flyTo(p.x, p.z, () => ctx.openPlace(p), 300);
   };
   function words() {
     walk.querySelector('span').textContent = t('Within a walk'); walk.title = 'C';
