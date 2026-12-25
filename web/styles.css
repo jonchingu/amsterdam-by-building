@@ -406,3 +406,6 @@ body.questing .places { display: none; }
 .search .none { color: var(--muted); cursor: default; }
 .demo-note { position: fixed; left: 50%; bottom: 122px; transform: translateX(-50%); margin: 0; padding: 3px 10px; border-radius: 5px; background: #ffe08a; color: #3a2b00;
   font-size: 12px; pointer-events: none; white-space: nowrap; }
+
+/* On a phone the lit map needs the room: the card gives up its photo and half its height. */
+@media (max-width: 720px) { .near-on .card.pinned { max-height: 46vh; } .near-on .card.pinned .photo { display: none; } }
