@@ -194,6 +194,7 @@ export function createNearby(ctx) {
     found.sort((a, b) => a.m - b.m);
   }
   function map() {
+    document.body.classList.toggle('near-on', onMap && gid >= 0);
     if (!onMap || gid < 0) {
       light(null); trace(null);
       if (before) { S.only = before.only; S.rank = null; S.show(before.on); before = null; }
