@@ -47,13 +47,19 @@ real; construction years and energy labels are invented, and the page says so. L
 
 ```bash
 export CITY_RADIUS=3300
-uv run python -m pipeline.s00_fetch_overture && uv run python -m pipeline.s14_surroundings && uv run python -m pipeline.demo_city
+uv run python -m pipeline.s00_fetch_overture && uv run python -m pipeline.s00_fetch_permits && uv run python -m pipeline.s14_surroundings && uv run python -m pipeline.demo_city
 ```
 
 The page itself: `app.js` (city, cards, quests, timeline), `surroundings.js` (what stands between the buildings), `navigate.js`
-(keyboard and search), `theme.js` (colours and shading), `experience.js` (the way of moving through the city).
+(keyboard and search), `nearby.js` (what is in and around a building), `theme.js` (colours and shading), `experience.js` (the way of moving through the city).
 
 Raw downloads (`data/`) and generated output (`web/data/`) are not in the repository: they are large and rebuilt by the pipeline.
+
+**Places and what is near.** `places.py` merges the city's register of hospitality permits (`s00_fetch_permits`: name, address,
+type, permitted hours, terrace) with Overture Maps (trade names, websites, shops). The register decides which cafes, bars and
+restaurants exist; an Overture entry it does not know is kept and marked so on the card. The hours are what the permit allows,
+not the hours on the door. `nearby.js` finds the building each place is in and measures walks over the street network
+(`walk.bin`), so a canal counts for as long as the way to its bridge.
 
 **Tile formats.** The viewer reads two. `s03_tiles` here writes 'ABB3', flat-topped LoD 1.3 blocks, and `worker.js` adds a
 gable where the roof type or the building's age and size call for one. The live site serves 'ABB4', where a building can carry
