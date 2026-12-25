@@ -1,6 +1,7 @@
 import * as THREE from './vendor/three.module.js';
 import { MapControls } from './vendor/MapControls.js';
 import { THEME } from './theme.js';
+import { createNearby } from './nearby.js';
 import { createSurroundings } from './surroundings.js';
 import { createNavigator } from './navigate.js';
 import { startExperience } from './experience.js';
@@ -286,6 +287,10 @@ const uniforms = {
   uHover: { value: -1 },
   uSelected: { value: -1 },
   uBlind: { value: 0 },
+  // Nearby (nearby.js): per building 0 or 1 + the colour it is lit in; while uNearOn is 1 the rest of the city fades.
+  uNear: { value: new THREE.DataTexture(new Uint8Array(ATTR_W * Math.ceil(config.stats.buildings / ATTR_W) * 4), ATTR_W, Math.ceil(config.stats.buildings / ATTR_W)) },
+  uNearOn: { value: 0 },
+  uNearColor: { value: [0, 1, 2, 3].map(() => new THREE.Color()) },
   uFogColor: { value: col(SKY) },
   uFog: { value: new THREE.Vector2(9000, 26000) },
   uSun: { value: new THREE.Vector3(-0.55, 0.55, 0.62).normalize() },
@@ -304,6 +309,9 @@ const VERT = /* glsl */`
   uniform vec3 uGroupColor[${MAX_GROUPS}];
   uniform vec3 uMaquette;
   uniform vec3 uEnergy[13];
+  uniform sampler2D uNear;
+  uniform float uNearOn;
+  uniform vec3 uNearColor[4];
   out vec3 vColor;
   out vec3 vWorld;
   out float vGid;
@@ -376,6 +384,10 @@ const VERT = /* glsl */`
     // A quest's question about one building turns it red; a year riddle also hides every other age.
     if (uBlind > 0.5 && vGid == uSelected) c = vec3(0.925, 0.0, 0.0);
     else if (uBlind > 0.5 && uBlind < 1.5) c = uMaquette;
+    if (uNearOn > 0.5) {
+      int gi = int(vGid + 0.5), k = int(texelFetch(uNear, ivec2(gi % ${ATTR_W}, gi / ${ATTR_W}), 0).x * 255.0 + 0.5);
+      c = k > 0 ? uNearColor[k - 1] : vGid == uSelected ? c : mix(c, uMaquette, 0.8);
+    }
     if (vGid == uHover || (vGid == uSelected && uBlind < 0.5)) c = mix(c, vec3(0.0), 0.35);
     vColor = c;
     vAlong = wall / 10.0;
@@ -712,6 +724,7 @@ function cardHtml(gid, pinned) {
       <div class="when"><span class="y">${[1, 2, 4].includes(b.flag) ? 'c. ' : ''}${b.year}</span>
         <span class="period"><i style="background:${period.color}"></i>${esc(t(period.label))}</span></div>
     </header>
+    ${pinned && !cardsLocked() ? '<section class="near" data-near></section>' : ''}
     ${pinned && wikiOf(w)?.extract ? `<section><p class="extract">${esc(wikiOf(w).extract)}</p></section>` : ''}
     ${didYouKnow[b.bag] ? `<section class="fact"><h4>${t('Did you know')}</h4><p>${esc(LANG === 'nl' ? didYouKnow[b.bag].nl : didYouKnow[b.bag].en)}${pinned ? ` ${link(didYouKnow[b.bag].source, t('Source'))}` : ''}</p></section>` : ''}
     ${residentsHtml(b, pinned)}
@@ -759,7 +772,7 @@ function pinCard(gid, x, y) {
   pinnedGid = gid;
   hoverGid = -1;
   uniforms.uSelected.value = gid;
-  if (gid < 0) { card.hidden = true; card.classList.remove('pinned'); return; }
+  if (gid < 0) { card.hidden = true; card.classList.remove('pinned'); ctx.onPin.forEach(f => f(-1)); return; }
   card.innerHTML = cardHtml(gid, true);
   wireSlides();
   card.classList.add('pinned');
@@ -768,8 +781,9 @@ function pinCard(gid, x, y) {
   loadStreetViews(0);
   card.hidden = false;
   card.querySelector('.card-close').onclick = () => pinCard(-1);
-  card.querySelector('img')?.addEventListener('load', () => placeCard(x, y));
+  card.querySelector('img')?.addEventListener('load', () => placeCard(...lastPin));
   placeCard(x, y);
+  ctx.onPin.forEach(f => f(gid, card));
 }
 addEventListener('keydown', e => { if (e.key === 'Escape') pinCard(-1); });
 
@@ -1499,9 +1513,10 @@ const ctx = {
   t, tr, esc, fmt, link, L10, lang: () => LANG, addText: nl => Object.assign(NL_UI, nl),
   building, periodOf, flyTo, goHome, pinCard, pick, gidOf, setModeNamed, collapsePanelOnPhone, wikiOf: gid => wiki[building(gid).wk],
   startPlay, stopPlay, questing: () => !!quest, cardsLocked,
-  toLatLon, labels, frames: [], languageChanged: [], held: false, noHover: false, viewDistance: null,
+  toLatLon, labels, frames: [], languageChanged: [], onPin: [], cardMoved: () => { if (!card.hidden) placeCard(...lastPin); }, dockCard: () => { lastPin = [innerWidth, 0]; placeCard(...lastPin); }, held: false, noHover: false, viewDistance: null,
 };
 const surroundings = ctx.surroundings = createSurroundings(ctx);
+ctx.nearby = createNearby(ctx);
 ctx.navigator = createNavigator(ctx);
 startExperience(ctx);
 if (config.demo) document.body.insertAdjacentHTML('beforeend', `<p class="demo-note">${t('Stand-in data: construction years and energy labels are invented.')}</p>`);

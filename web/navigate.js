@@ -96,7 +96,7 @@ export function createNavigator(ctx) {
     dlg.close();
     ctx.collapsePanelOnPhone();
     if (N.onGo?.(h)) return;
-    ctx.flyTo(h.x, h.z, h.gid !== undefined ? () => ctx.pinCard(h.gid, innerWidth * 0.62, innerHeight * 0.18) : null, h.what === 'Street' || h.what === 'Canal' ? 700 : 420);
+    ctx.flyTo(h.x, h.z, h.gid !== undefined ? () => ctx.pinCard(h.gid, innerWidth * 0.62, innerHeight * 0.18) : h.place ? () => ctx.openPlace(h.place) : null, h.what === 'Street' || h.what === 'Canal' ? 700 : 420);
   }
   input.addEventListener('input', draw);
   input.addEventListener('keydown', e => {

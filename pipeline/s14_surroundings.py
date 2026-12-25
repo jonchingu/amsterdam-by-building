@@ -8,7 +8,8 @@ Source: Overture Maps (s00_fetch_overture). Local frame as in s03_tiles. Files, 
   ways.bin     u32 nWay, nPt; u8 kind[nWay] (index into WAYS) | 128 on a bridge, padded to 4; u16 count[nWay], padded;
                f32 start[2*nWay]; i16 step[2*(nPt-nWay)], decimetres from the previous point
   boats.bin    u32 n; per houseboat f32 x, z, length, width, angle (radians from +x towards +z)
-  surroundings.json  places by kind, street furniture by kind, routes, counts, credits
+  walk.bin     the walkable network (pack_walk)
+  surroundings.json  places by kind (places.py), street furniture by kind, routes, counts, date of the permit register
 """
 import heapq
 import json
@@ -25,6 +26,7 @@ import shapely
 import shapely.ops
 from scipy.spatial import cKDTree
 
+from . import places as P
 from .routes import ROUTES
 from .s00_fetch_overture import OUT as RAW, RELEASE
 from .s03_tiles import DAM, pad4, to_local
@@ -36,11 +38,6 @@ WAYS = ["path", "cycle", "steps", "street", "main", "motorway", "rail", "tram"]
 WAY_OF = dict(footway="path", path="path", pedestrian="path", track="path", bridleway="path", cycleway="cycle", steps="steps",
               residential="street", living_street="street", unclassified="street", tertiary="main", secondary="main",
               primary="main", trunk="motorway", motorway="motorway", standard_gauge="rail", subway="rail", tram="tram")
-# Place kinds by the source's own taxonomy. Only places it is at least 80% sure of, and that are open.
-PLACE_OF = dict(coffee_shop="cafe", cafe="cafe", bakery="bakery", ice_cream_shop="bakery", pub="bar", bar="bar", wine_bar="bar",
-                beer_bar="bar", museum="museum", art_museum="museum", history_museum="museum", bookstore="books",
-                art_gallery="gallery", music_venue="music", restaurant="food")
-MIN_CONFIDENCE = 0.8
 PROPS = dict(bench="bench", drinking_water="tap", toilets="toilet", artwork="art", viewpoint="view", street_lamp="lamp",
              fountain="fountain")
 WOOD_SPACING = 13.0
@@ -187,22 +184,6 @@ def boats(city):
     return struct.pack("<I", len(out)) + np.array(out, "<f4").tobytes(), len(out)
 
 
-def places(city):
-    p = read("place", ("geometry", "names", "confidence", "taxonomy", "operating_status"))
-    p["kind"] = p.taxonomy.map(lambda t: PLACE_OF.get((t or {}).get("primary")))
-    p["name"] = p.names.map(name_of)
-    # In Amsterdam a "coffeeshop" sells cannabis, not coffee; the source files both under coffee.
-    p = p[p.kind.notna() & p.name.notna() & (p.confidence >= MIN_CONFIDENCE) & (p.operating_status != "permanently_closed")
-          & ~p.name.fillna("").str.contains("coffeeshop|coffee shop", case=False) & shapely.contains(city, p.geometry.values)]
-    out, seen = {}, set()
-    for r in p.sort_values("confidence", ascending=False).itertuples():
-        x, z = local(r.geometry)[0]
-        key = (r.kind, r.name.casefold(), round(x / 60), round(z / 60))
-        if key not in seen:
-            seen.add(key); out.setdefault(r.kind, []).append([r.name, round(float(x), 1), round(float(z), 1)])
-    return out
-
-
 def props(city):
     i = read("infrastructure", ("geometry", "class", "names"))
     i = i[i["class"].isin(PROPS) & shapely.intersects(city, i.geometry.values)]
@@ -299,8 +280,29 @@ def without_spurs(legs, limit=450):
     return out
 
 
-def routes(s, green, city):
-    net = Network(s, green)
+def pack_walk(net):
+    """The walkable network for the page, so it can tell how far a place is on foot, bridges and all.
+    u32 nodes, edges, points; f32 xz[2*nodes]; u32 from[], to[]; u16 length[] (dm); u16 points[] between the ends; i16 step[2*points] (dm)."""
+    index = {n: i for i, n in enumerate(net.nodes)}
+    xz = np.round(to_local(np.array([net.at[n] for n in net.nodes])) * 10).astype(np.int64)
+    A, B, size, count, steps, seen = [], [], [], [], [], set()
+    for n in net.nodes:
+        for m, _, xy, e in net.adj[n]:
+            a, b = index[n], index[m]
+            if e in seen:
+                continue
+            seen.add(e)
+            line = shapely.LineString(xy)
+            c = np.round(to_local(shapely.get_coordinates(line.simplify(0.8))) * 10).astype(np.int64)
+            step = np.diff(np.concatenate([xz[a][None], c[1:-1]]), axis=0)
+            if line.length > 6500 or (len(step) and np.abs(step).max() > 32000):
+                continue
+            A.append(a); B.append(b); size.append(round(line.length * 10)); count.append(len(step)); steps.append(step.astype("<i2"))
+    return (struct.pack("<3I", len(xz), len(A), sum(count)) + (xz / 10).astype("<f4").tobytes() + np.array(A, "<u4").tobytes() + np.array(B, "<u4").tobytes()
+            + pad4(np.array(size, "<u2").tobytes()) + pad4(np.array(count, "<u2").tobytes()) + np.concatenate(steps).tobytes(), len(A))
+
+
+def routes(net, city):
     out = []
     for R in ROUTES:
         if not all(city.contains(shapely.Point(DAM[0] + x, DAM[1] - z)) for x, z in R["via"]):
@@ -345,20 +347,26 @@ def main():
     log("trees")
     blob, n_boats = boats(city)
     (OUT / "boats.bin").write_bytes(blob)
-    place = places(city)
+    place, permits = P.places(read("place", ("geometry", "names", "confidence", "taxonomy", "operating_status", "websites", "addresses")),
+                              name_of, city, local)
+    place.update(P.stops(read("infrastructure", ("geometry", "class", "names")), name_of, city, local))
     prop, named = props(city)
     place.update(named)
     green = shapely.union_all([p for k, p in rows if k in (0, 2)])
     shapely.prepare(green)
     log("places")
-    R = routes(s, green, city)
+    net = Network(s, green)
+    blob, n_walk = pack_walk(net)
+    (OUT / "walk.bin").write_bytes(blob)
+    log(f"{n_walk} stretches to walk")
+    R = routes(net, city)
     counts = dict(trees=len(mapped), drawnTrees=len(fill), ways=n_ways, boats=n_boats,
                   **{k: len(v) for k, v in place.items()}, **{k: len(v) // 2 for k, v in prop.items()})
     (OUT / "surroundings.json").write_text(json.dumps(
-        dict(release=RELEASE, ground=GROUND, ways=WAYS, places=place, props=prop, routes=R, counts=counts),
+        dict(release=RELEASE, permits=permits, ground=GROUND, ways=WAYS, places=place, props=prop, routes=R, counts=counts),
         ensure_ascii=False, separators=(",", ":")))
     print(counts)
-    for f in ("ground.bin", "ways.bin", "trees.bin", "boats.bin", "surroundings.json"):
+    for f in ("ground.bin", "ways.bin", "trees.bin", "boats.bin", "walk.bin", "surroundings.json"):
         print(f"  {f:18s} {(OUT / f).stat().st_size / 1e6:.2f} MB")
 
 

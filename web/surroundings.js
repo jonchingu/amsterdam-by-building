@@ -3,12 +3,14 @@
 const CHUNK = 600;        // trees are drawn in squares of this many metres, so the far ones can be left out
 const TREE_FAR = 3200;    // metres from the camera; beyond this, no trees
 const WIDTH = { path: 2.2, cycle: 2.6, steps: 2.4, street: 6, main: 9, motorway: 13, rail: 3, tram: 1.8 };
-export const PLACE_KINDS = ['cafe', 'bakery', 'food', 'bar', 'museum', 'gallery', 'books', 'music', 'park', 'playground', 'view', 'tap', 'toilet', 'art', 'bench'];
-export const KIND_NAME = { cafe: 'Cafes', bakery: 'Bakeries', food: 'Restaurants', bar: 'Bars', museum: 'Museums', gallery: 'Galleries', books: 'Bookshops',
+export const PLACE_KINDS = ['cafe', 'bakery', 'food', 'bar', 'grocery', 'pharmacy', 'station', 'stop', 'museum', 'gallery', 'books', 'music', 'library', 'cinema', 'park', 'playground', 'view', 'tap', 'toilet', 'art', 'bench'];
+export const KIND_NAME = { cafe: 'Cafes', bakery: 'Bakeries', food: 'Restaurants', bar: 'Bars', grocery: 'Supermarkets and grocers', pharmacy: 'Pharmacies', station: 'Stations', stop: 'Tram and bus stops', library: 'Libraries', cinema: 'Cinemas and theatres', museum: 'Museums', gallery: 'Galleries', books: 'Bookshops',
   music: 'Music venues', park: 'Parks', playground: 'Playgrounds', view: 'Viewpoints', tap: 'Drinking water', toilet: 'Public toilets', art: 'Public art', bench: 'Benches' };
-const ONE = { cafe: 'Cafe', bakery: 'Bakery', food: 'Restaurant', bar: 'Bar', museum: 'Museum', gallery: 'Gallery', books: 'Bookshop', music: 'Music venue',
+const ONE = { cafe: 'Cafe', bakery: 'Bakery', food: 'Restaurant', bar: 'Bar', grocery: 'Grocer', pharmacy: 'Pharmacy', station: 'Station', stop: 'Tram or bus stop', library: 'Library', cinema: 'Cinema or theatre', museum: 'Museum', gallery: 'Gallery', books: 'Bookshop', music: 'Music venue',
   park: 'Park', playground: 'Playground', view: 'Viewpoint', tap: 'Drinking water', toilet: 'Public toilet', art: 'Public art', bench: 'Bench' };
 const NL = {
+  'Supermarkets and grocers': 'Supermarkten en kruideniers', Pharmacies: 'Apotheken', Stations: 'Stations', 'Tram and bus stops': 'Tram- en bushaltes', Libraries: 'Bibliotheken', 'Cinemas and theatres': 'Bioscopen en theaters',
+  Grocer: 'Kruidenier', Pharmacy: 'Apotheek', Station: 'Station', 'Tram or bus stop': 'Tram- of bushalte', Library: 'Bibliotheek', 'Cinema or theatre': 'Bioscoop of theater',
   Cafes: 'Koffie', Bakeries: 'Bakkers', Restaurants: 'Restaurants', Bars: 'Cafés en bars', Museums: 'Musea', Galleries: 'Galeries', Bookshops: 'Boekwinkels',
   'Music venues': 'Muziekpodia', Parks: 'Parken', Playgrounds: 'Speeltuinen', Viewpoints: 'Uitzichtpunten', 'Drinking water': 'Drinkwater',
   'Public toilets': 'Openbare toiletten', 'Public art': 'Kunst op straat', Benches: 'Bankjes',
@@ -21,6 +23,12 @@ export const ICONS = {
   bakery: '<path d="M3 8.5C1.3 5 5 3 8 3s6.7 2 5 5.500V13H3z"/><path d="M6 6.500v2.500M10 6.500v2.5"/>',
   food: '<path d="M4.5 2v12M2.8 2v3.500a1.7 1.7 0 0 0 3.4 0V2M11 14V2c-2 1-2.5 4-2.5 6.500H11"/>',
   bar: '<path d="M3.5 3.500h7V13h-7zM10.5 6h2v4.500h-2M5.8 6.500v4M8.2 6.500v4"/>',
+  grocery: '<path d="M1.500 2.500H4l1.500 7.500h7l1.500-5.500H4.500"/><circle cx="6.300" cy="12.800" r="1.100"/><circle cx="11.500" cy="12.800" r="1.100"/>',
+  pharmacy: '<path d="M6 2h4v4h4v4h-4v4H6v-4H2V6h4z"/>',
+  station: '<path d="M4 2.500h8v8H4zM4 7h8M5.500 10.500L3.500 14M10.500 10.500l2 3.500M6.500 4.700h3"/>',
+  stop: '<path d="M4 1.500v13M4 2.500h8.500v6H4M6.500 5.500h3.500"/>',
+  library: '<path d="M2.500 3h3v10h-3zM5.500 3h3v10h-3zM9.500 3.800l2.600-.8 2 9.700-2.600.7z"/>',
+  cinema: '<path d="M2 6.500h12v7H2zM2 6.500l1-3.500 11 .500v3M6 3.200L5 6.500M10 3.400L9 6.500"/>',
   museum: '<path d="M2 6l6-3.800L14 6zM3.5 6v6M6.5 6v6M9.5 6v6M12.5 6v6M2 13.500h12"/>',
   gallery: '<path d="M2.5 3h11v10h-11zM4 11l3-4 2 2.500L10.5 8l2 3"/>',
   books: '<path d="M8 4C6 2.6 4 2.6 2 3v9.500c2-.4 4-.4 6 1 2-1.4 4-1.4 6-1V3c-2-.4-4-.4-6 1zM8 4v9.5"/>',
@@ -252,20 +260,20 @@ export function createSurroundings(ctx) {
     const el = document.createElement('button');
     el.className = 'place'; el.hidden = true;
     layer.append(el);
-    el.onclick = () => el.place && S.onPlace?.(el.place, el);
+    el.onclick = () => el.place && (S.onPick?.(el.place) || S.onPlace?.(el.place, el));
     return { el, place: null };
   });
   let on = new Set(), limit = Infinity;
   const v3 = new THREE.Vector3();
   const project = p => { v3.set(p.x, S.pinHeight ?? p.y, p.z).project(camera); return v3.z < 1 ? [(v3.x + 1) / 2 * innerWidth, (1 - v3.y) / 2 * innerHeight] : null; };
-    function choose(dist) {
+  function choose(dist) {
     const max = Math.min(limit, ctx.phone.matches ? 14 : 44), reach = Math.max(450, dist * 1.1), T = controls.target;
     const picked = [], cells = new Set();
     // Names keep off the page's own furniture.
     const taken = [...document.querySelectorAll('.masthead, .panel, .modes, .tally, .lang, [data-solid]')].filter(e => e.offsetWidth).map(e => e.getBoundingClientRect());
     if (dist < 5200 && !ctx.questing()) {
       const near = S.places.filter(p => on.has(p.kind) && (!S.only || S.only(p)) && Math.abs(p.x - T.x) < reach && Math.abs(p.z - T.z) < reach)
-        .sort((a, b) => a.rank - b.rank);
+        .sort((a, b) => S.rank ? S.rank(a) - S.rank(b) : a.rank - b.rank);
       for (const p of near) {
         if (picked.length >= max) break;
         if (p.minor && dist > 1100) continue;
@@ -294,6 +302,7 @@ export function createSurroundings(ctx) {
   S.shown = () => on;
   S.limit = n => { limit = n; tick = 0; };
   S.kindName = k => ctx.t(ONE[k]);
+  S.kindsName = k => ctx.t(KIND_NAME[k]);
   S.near = (x, z, r, kinds) => S.places.filter(p => (!kinds || kinds.includes(p.kind)) && (p.x - x) ** 2 + (p.z - z) ** 2 < r * r);
 
   // ---------- Routes ----------
@@ -309,6 +318,12 @@ export function createSurroundings(ctx) {
       addFlat(new Float32Array(out.pos), new Float32Array(out.col), new Uint32Array(out.idx), o, routeGroup).userData.size = k;
     }
   };
+  // Any other line over the streets, as [case, line]; the caller takes it away again.
+  S.line = (pts, w) => [[1.8, THEME.routeCase || '#ffffff', -2], [1, THEME.route, -1]].map(([extra, c, o]) => {
+    const out = { pos: [], col: [], idx: [] };
+    ribbon(pts, w * extra, new THREE.Color(c).toArray(), out);
+    return addFlat(new Float32Array(out.pos), new Float32Array(out.col), new Uint32Array(out.idx), o);
+  });
   // Distance along a route → a point on it and the direction there.
   S.along = (r, m) => {
     if (!r.cum) { r.cum = [0]; for (let i = 2; i < r.pts.length; i += 2) r.cum.push(r.cum.at(-1) + Math.hypot(r.pts[i] - r.pts[i - 2], r.pts[i + 1] - r.pts[i - 1])); }
@@ -325,7 +340,7 @@ export function createSurroundings(ctx) {
     const data = await fetch('data/surroundings.json').then(r => r.ok ? r.json() : null).catch(() => null);
     if (!data) { document.body.classList.add('no-surroundings'); return; }   // the map works without them
     let rank = 0;
-    for (const [kind, list] of Object.entries(data.places)) list.forEach(([name, x, z], i) => S.places.push({ kind, name, x, z, y: kind === 'park' ? 14 : 20, rank: i / list.length + (rank++ % 7) * 0.001 }));
+    for (const [kind, list] of Object.entries(data.places)) list.forEach(([name, x, z, info], i) => S.places.push({ kind, name, x, z, info, y: kind === 'park' ? 14 : 20, rank: i / list.length + (rank++ % 7) * 0.001 }));
     for (const kind of ['tap', 'toilet', 'view', 'art', 'bench']) {
       const a = data.props[kind] || [];
       for (let i = 0; i < a.length; i += 2) S.places.push({ kind, name: '', x: a[i], z: a[i + 1], y: 3, rank: 1 + rand(i), minor: true });
