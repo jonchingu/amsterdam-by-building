@@ -3,19 +3,23 @@
 The city's permit register (s00_fetch_permits) says which cafes, bars and restaurants are licensed, where, and until when they
 may be open. Overture Maps knows trade names, websites and everything that needs no permit. A permit always counts; an
 Overture entry is merged into the permit it matches, dropped when a permit with another name holds its address, and otherwise
-kept with the note that it is not in the register.
+kept with the note that it is not in the register, at the point the national address register (PDOK) gives for its address.
 """
 import datetime
+from concurrent.futures import ThreadPoolExecutor
 import json
 import re
 import unicodedata
 from pathlib import Path
 
 import numpy as np
+import requests
 import shapely
 from scipy.spatial import cKDTree
 
 PERMITS = Path("data/raw/horeca.json")
+ADDRESSES = Path("data/raw/addresses.json")   # what the address register answered, so a rerun asks only for new ones
+LOCATE = "https://api.pdok.nl/bzk/locatieserver/search/v3_1/free"
 MIN_CONFIDENCE = 0.8     # Overture's own estimate that a place exists
 NEAR = 75                # metres between two records of one place
 # Overture's taxonomy → the kinds on the map.
@@ -81,6 +85,27 @@ def permits(city):
     return out, today
 
 
+def locate(wanted):
+    """The register's own point (RD) for each (street, number, text): a map's pin is often a door off, or in the street."""
+    known = json.loads(ADDRESSES.read_text()) if ADDRESSES.exists() else {}
+
+    session = requests.Session()
+
+    def ask(text):
+        r = session.get(LOCATE, params=dict(q=text + ", Amsterdam", fq="type:adres", rows=1, fl="straatnaam,huisnummer,centroide_rd"), timeout=30)
+        r.raise_for_status()
+        d = r.json()["response"]["docs"]
+        return text, d and [f'{d[0]["straatnaam"]} {d[0]["huisnummer"]}', *map(float, re.findall(r"[\d.]+", d[0]["centroide_rd"]))] or None
+
+    todo = sorted({t for t in wanted if t not in known})
+    with ThreadPoolExecutor(8) as pool:
+        for i in range(0, len(todo), 200):      # saved as it goes
+            known.update(pool.map(ask, todo[i:i + 200]))
+            ADDRESSES.write_text(json.dumps(known, ensure_ascii=False))
+            print(f"  addresses {min(i + 200, len(todo))}/{len(todo)}", flush=True)
+    return known
+
+
 def places(p, name_of, city, local):
     """{kind: [[name, x, z, info]]}, best known first. info: a address, w website, and for a permit p type, h hours, t terrace."""
     p = p[p.confidence.notna() & (p.operating_status != "permanently_closed")].copy()
@@ -97,7 +122,7 @@ def places(p, name_of, city, local):
     known = [(words(r.name), address(street(r)), r) for r in p.itertuples()]
     xy = shapely.get_coordinates(p.geometry.values)
     tree = cKDTree(xy)
-    out, done, counts = [], set(), dict(both=0, permit=0, overture=0, replaced=0)
+    out, done, counts = [], set(), dict(both=0, permit=0, overture=0, replaced=0, moved=0)
 
     licensed, fetched = permits(city)
     for q in licensed:
@@ -117,11 +142,18 @@ def places(p, name_of, city, local):
         counts["replaced"] += len(set(there) - set(named) - done)
         done.update(named, there)
         out.append((0, q["kind"], q["name"], q["at"], q["info"]))
-    for i, (_, _, r) in enumerate(known):
-        if i in done or not isinstance(r.kind, str) or r.confidence < MIN_CONFIDENCE:
-            continue
+    rest = [i for i, (_, _, r) in enumerate(known) if i not in done and isinstance(r.kind, str) and r.confidence >= MIN_CONFIDENCE]
+    text = {i: f"{m[1]} {m[2]}" for i in rest if (m := re.match(r"\s*([^\d,]+?)\s+(\d+)", street(known[i][2]) or ""))}
+    points = locate(text.values())
+    for i in rest:
+        r, hit = known[i][2], points.get(text.get(i))
+        # Only the very address asked for, and only near where the map has it.
+        if hit and address(hit[0]) == address(text[i]) and np.hypot(*(xy[i] - hit[1:])) < 250:
+            counts["moved"] += 1; xy[i] = hit[1:]
+        else:
+            hit = None
         counts["overture"] += r.kind in EAT
-        info = {k: v for k, v in dict(a=street(r), w=site(r)).items() if v}
+        info = {k: v for k, v in dict(a=hit[0] if hit and str(street(r)).isupper() else street(r), w=site(r)).items() if v}
         out.append((2 - r.confidence, r.kind, r.name, xy[i], info))
 
     result, seen = {}, set()
