@@ -134,7 +134,8 @@ body.questing .tools, body.questing .index { display: none; }
   .strip { left: 8px; right: 8px; bottom: 8px; padding: 10px 12px 4px; } .strip header { flex-wrap: wrap; gap: 6px 10px; } .strip header div { flex: 1 1 60%; }
   .strip p { font-size: 14px; } .strip output { order: 5; width: 100%; } .strip output b { font-size: 16px; text-align: left; } .strip output span { padding: 0; } .strip canvas { height: 104px; }
   .with-strip .tools { bottom: auto; } .lens { width: auto; left: 8px; right: 8px; bottom: 8px; top: auto; } .lens .big { margin-top: 0; } .lens .crow, .lens .how { display: none; } .lens ul { grid-template-columns: repeat(2, auto); }
-  .card { border-radius: 0; } .demo-note { bottom: 198px; font-size: 13px; }
+  /* Not quite square: Chromium skips part of the canvas behind an opaque full-width layer with square corners. */
+  .card, body.questing .card { border-radius: 2px 2px 0 0; } .demo-note { bottom: 198px; font-size: 13px; }
   .places { z-index: 0; }
 }
 
