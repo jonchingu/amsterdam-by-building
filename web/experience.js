@@ -264,7 +264,7 @@ export function startExperience(ctx) {
     const b = e.target.closest('button'); if (!b) return;
     if (b.className === 'shut') lensOff();
     else if (b.dataset.m) { minutes = +b.dataset.m; lensAt(LENS.x, LENS.y); }
-    else if (b.dataset.g) { const g = +b.dataset.g; held = false; ctx.noHover = false; count(); ctx.flyTo(X[g], Z[g], () => ctx.pinCard(g, innerWidth * 0.4, 140), 420); }
+    else if (b.dataset.g) { const g = +b.dataset.g; held = false; ctx.noHover = false; count(); ctx.flyTo(X[g], Z[g], () => ctx.pinCard(g), 420); }
   });
   lens.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('button')) { e.preventDefault(); e.target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); } });
   function lensOn() {

@@ -134,8 +134,14 @@ body.questing .tools, body.questing .index { display: none; }
   .strip { left: 8px; right: 8px; bottom: 8px; padding: 10px 12px 4px; } .strip header { flex-wrap: wrap; gap: 6px 10px; } .strip header div { flex: 1 1 60%; }
   .strip p { font-size: 14px; } .strip output { order: 5; width: 100%; } .strip output b { font-size: 16px; text-align: left; } .strip output span { padding: 0; } .strip canvas { height: 104px; }
   .with-strip .tools { bottom: auto; } .lens { width: auto; left: 8px; right: 8px; bottom: 8px; top: auto; } .lens .big { margin-top: 0; } .lens .crow, .lens .how { display: none; } .lens ul { grid-template-columns: repeat(2, auto); }
-  .card, .card.pinned { border-radius: 0; } .demo-note { bottom: 198px; font-size: 13px; }
+  .card { border-radius: 0; } .demo-note { bottom: 198px; font-size: 13px; }
   .places { z-index: 0; }
 }
 
 .place span { text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff, 0 0 4px #fff, 0 0 5px #fff; }
+
+/* Where the cards stand: the preview between the key and the tools, the card in the right-hand column. */
+:root { --dock-top: calc(var(--gutter) + 112px); --dock-bottom: 128px; --peek-left: calc(var(--gutter) + 304px); --peek-right: calc(var(--gutter) + 252px); --card-radius: 0px; }
+.peek { border: 1px solid var(--ink); box-shadow: none; font-size: 14px; } .peek b { font-size: 18px; } .peek .pic { border-right: 1px solid var(--ink); }
+@media (min-width: 721px) { .with-card .index, .with-card .tools { visibility: hidden; } }
+@media (max-width: 720px) { .card { border-width: 1px 0 0; } .card .grab::before { border-radius: 0; height: 3px; background: var(--ink); } }
