@@ -71,9 +71,9 @@ export function createBuilder(ctx, card) {
     site.all.forEach(({ g }, i, a) => { bytes[4 * g + 1] = 1 + Math.round(a.length > 1 ? i / (a.length - 1) * 254 : 0); });
     order.needsUpdate = true;
     // The view aims in front of the building, so it stands above the player.
-    const d = Math.max(ctx.controls.minDistance, kind === 'one' ? 45 + 2.1 * Math.max(f.size, b.height) : 400) * (ctx.phone.matches ? 1.35 : 1);
-    const c = ctx.camera.position, q = ctx.controls.target, h = Math.atan2(q.x - c.x, q.z - c.z);
-    ctx.flyTo(b.x - Math.sin(h) * d * 0.1, b.z - Math.cos(h) * d * 0.1, null, d);
+    const d = Math.max(ctx.controls.minDistance, kind === 'one' ? 55 + 2.4 * Math.max(f.size, b.height) : 400) * (ctx.phone.matches ? 1.35 : 1);
+    const c = ctx.camera.position, q = ctx.controls.target, h = Math.atan2(q.x - c.x, q.z - c.z), low = ctx.phone.matches ? 0.1 : 0.02;
+    ctx.flyTo(b.x - Math.sin(h) * d * low, b.z - Math.cos(h) * d * low, null, d);
     document.body.classList.add('on-site'); el.hidden = false; draw(); show();
     el.querySelector('.site-go').focus({ preventScroll: true });
   }
