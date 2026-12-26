@@ -157,16 +157,18 @@ export function createNearby(ctx) {
   const here = () => S.places.filter(p => p.gid === gid && !p.minor);
   const min = m => `${Math.max(1, Math.round(m / PACE))} min`;
   const label = p => p.name || S.kindName(p.kind);
-  function about(p) {
+  // What is known of a place, a sentence each: its address first when there is one.
+  function facts(p, links = true) {
     const i = p.info || {}, bits = [];
     if (i.a) bits.push(esc(i.a));
     if (i.p) {
       const [, a, , b] = i.h || [];
       bits.push(`${t('City permit')}: ${esc(ctx.lang() === 'nl' ? i.p.toLowerCase() : PERMIT[i.p] || i.p)}${i.t ? `, ${t('terrace')}` : ''}${a ? `; ${t('open until {a} at the latest').replace('{a}', a)}${b !== a ? `, ${t('on Friday and Saturday {b}').replace('{b}', b)}` : ''}` : ''}`);
     } else if (GROUP_OF[p.kind] === 0 && S.data.permits) bits.push(t('Not in the city’s permit register; from Overture Maps.'));
-    if (/^https?:/.test(i.w || '')) bits.push(ctx.link(i.w, t('Website')));
-    return bits.length ? `<p>${bits.join('. ').replace(/\.\. /g, '. ')}</p>` : '';
+    if (links && /^https?:/.test(i.w || '')) bits.push(ctx.link(i.w, t('Website')));
+    return bits;
   }
+  const about = p => (bits => bits.length ? `<p>${bits.join('. ').replace(/\.\. /g, '. ')}</p>` : '')(facts(p));
   const row = (p, i, m) => `<li class="${p === chosen ? 'on' : ''}"><button data-i="${i}">${icon(p.kind)}<b>${esc(label(p))}</b><i>${m === undefined ? '' : min(m)}</i></button>${p === chosen ? about(p) : ''}</li>`;
   let rows = [];
   function draw() {
@@ -205,9 +207,9 @@ export function createNearby(ctx) {
     S.only = p => set.has(p); S.rank = p => p === chosen ? -1 : set.get(p); S.show(KINDS);
     light([...set.keys()]); trace(chosen);
   }
-  // The card moves to the side and the camera to where the whole neighbourhood fits beside it.
+  // The card leaves the map room and the camera moves to where the whole neighbourhood fits beside it.
   function frame() {
-    ctx.dockCard();
+    ctx.cardSize('half');
     const b = ctx.building(gid), d = minutes * PACE * 1.75 + 120, c = ctx.camera.position, q = ctx.controls.target;
     const h = Math.atan2(q.x - c.x, q.z - c.z), aside = ctx.phone.matches ? 0 : d * 0.17, back = ctx.phone.matches ? d * 0.3 : d * 0.06;
     ctx.flyTo(b.x - Math.cos(h) * aside - Math.sin(h) * back, b.z + Math.sin(h) * aside - Math.cos(h) * back, null, d);
@@ -228,8 +230,9 @@ export function createNearby(ctx) {
   // Opens a place from anywhere: the card of its building with the place unfolded.
   ctx.openPlace = async p => {
     await load(); around(p.x, p.z, 1);
-    if (!(p.gid >= 0) || ctx.questing()) return false;
-    ctx.pinCard(p.gid, innerWidth * 0.6, 130);
+    if (ctx.questing()) return false;
+    if (!(p.gid >= 0)) { ctx.pinPlace(p); return true; }
+    ctx.pinCard(p.gid);
     chosen = p; draw(); map(); return true;
   };
   ctx.onPin.push(async (g, card) => {
@@ -248,7 +251,9 @@ export function createNearby(ctx) {
     };
     if (!net || !S.data) { await Promise.all([load(), new Promise(S.ready)]); if (gid !== g || el !== slot) return; }
     if (!net) { el.remove(); el = null; return; }
-    measure(); draw(); map(); if (onMap) ctx.dockCard(); else ctx.cardMoved();
+    measure(); draw(); map(); if (onMap && ctx.phone.matches) ctx.cardSize('half');
   });
-  return { reach, snap, load, get state() { return { gid, minutes, kind, found, chosen, onMap, lit: litGids.length }; } };
+  // The places in a building, for a card that only names them.
+  const inside = g => { if (!S.data) return []; const b = ctx.building(g); around(b.x, b.z, 1); return S.places.filter(p => p.gid === g && !p.minor); };
+  return { reach, snap, load, facts, inside, get state() { return { gid, minutes, kind, found, chosen, onMap, lit: litGids.length }; } };
 }

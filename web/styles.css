@@ -108,15 +108,34 @@ h1 { margin: 0; font-size: clamp(34px, 4.4vw, 56px); font-weight: 800; letter-sp
 .layer-detail a { color: var(--ink); text-decoration-color: var(--red); text-underline-offset: 3px; font-size: 12px; }
 .caveat { color: var(--muted); font-size: 12px; }
 
-/* Building card: a white slip of paper. Follows the pointer on hover; pinned by a click, then it takes clicks.
+/* Cards stand still. The preview: one small slip above the timeline that names what the pointer rests on. The card: a
+   click opens it in its dock, between the title row and the timeline. Each design may move the dock with --dock-*.
    Hierarchy: name and year are the heading; small sentence-case headings mark the sections below. */
-.card { position: fixed; z-index: 10; pointer-events: none; background: var(--paper); border-radius: 10px;
-  width: 330px; max-height: calc(100vh - 24px); overflow-y: auto; box-shadow: 0 8px 28px rgba(30, 40, 50, .16); font-size: 13px; }
-.card.pinned { pointer-events: auto; width: 400px; }
-.card-close { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; border: 0; border-radius: 50%;
-  background: rgba(255,255,255,.92); cursor: pointer; font-size: 18px; line-height: 1; z-index: 1; }
+:root { --dock-top: 150px; --dock-bottom: 132px; --dock-width: 380px; --peek-left: calc(var(--gutter) + 352px); --peek-right: var(--gutter); --card-radius: 10px; }
+.peek { position: fixed; z-index: 9; bottom: var(--dock-bottom); left: max(var(--peek-left), 50vw - 210px); width: min(420px, 100vw - var(--peek-left) - var(--peek-right)); height: 96px;
+  display: flex; overflow: hidden; pointer-events: none; background: var(--paper); border-radius: var(--card-radius); box-shadow: 0 6px 20px rgba(30, 40, 50, .16); font-size: 13px; }
+.with-card .peek { left: var(--peek-left); width: min(420px, 100vw - var(--peek-left) - var(--dock-width) - var(--gutter) - 16px); }
+.peek[hidden] { display: none; }
+.peek .pic { flex: none; width: 96px; display: grid; place-items: center; background: var(--sky); } .peek .pic img { width: 96px; height: 96px; object-fit: cover; display: block; } .peek .pic > svg { width: 34px; height: 34px; }
+.peek .say { flex: 1; min-width: 0; padding: 10px 14px; line-height: 1.35; }
+.peek b, .peek span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .peek b { font-size: 16px; font-weight: 700; } .peek span { color: var(--muted); }
+.peek span i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; }
+.peek p { margin: 3px 0 0; max-height: 2.7em; overflow: hidden; } .peek p svg { width: 14px; height: 14px; vertical-align: -2px; margin-right: 4px; }
+@media (max-width: 1120px) { .with-card .peek { display: none; } }
+
+.card { position: fixed; z-index: 10; right: var(--gutter); top: var(--dock-top); width: var(--dock-width); max-height: calc(100dvh - var(--dock-top) - var(--dock-bottom)); overflow-y: auto; overscroll-behavior: contain;
+  background: var(--paper); border-radius: var(--card-radius); box-shadow: 0 8px 28px rgba(30, 40, 50, .16); font-size: 13px; }
+.card[hidden] { display: none; }
+body.questing .card { right: calc(var(--gutter) + 362px); }
+/* The bar stays while the card scrolls, so the way out is always in reach. */
+.card-bar { position: sticky; top: 0; z-index: 2; height: 0; } .card .grab { display: none; }
+.card-close { position: absolute; top: 8px; right: 8px; width: 32px; height: 32px; border: 0; border-radius: 50%;
+  background: rgba(255,255,255,.92); cursor: pointer; font-size: 18px; line-height: 1; }
+.card.of-place h3 { display: flex; align-items: center; gap: 9px; margin: 0; } .card.of-place h3 svg { width: 20px; height: 20px; flex: none; } .card.of-place .period { margin-left: 29px; }
+/* A low window or a phone on its side: the dock takes the whole height. */
+@media (max-height: 620px) and (min-width: 721px) { :root { --dock-top: 10px !important; --dock-bottom: 10px !important; --dock-width: min(340px, 44vw) !important; } .peek { bottom: 120px; } }
 .card .photo { margin: 0; }
-.card .photo img { display: block; width: 100%; max-height: 210px; object-fit: cover; border-radius: 10px 10px 0 0; background: var(--sky); }
+.card .photo img { display: block; width: 100%; max-height: 210px; object-fit: cover; border-radius: var(--card-radius) var(--card-radius) 0 0; background: var(--sky); }
 .card .photo figcaption { font-size: 11px; color: var(--muted); padding: 5px 16px 0; }
 /* Photos through the years: today's first, then the archive; the year sits on the picture, tabs below jump. */
 .card .photo .frame { position: relative; }
@@ -130,7 +149,6 @@ h1 { margin: 0; font-size: clamp(34px, 4.4vw, 56px); font-weight: 800; letter-sp
   font-size: 12px; cursor: pointer; font-variant-numeric: tabular-nums; }
 .card .photo .years button[aria-current] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
 .card .photo button:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
-.card .more-photos { font-size: 11px; margin: 3px 16px 0; color: var(--ink); }
 .card a { color: inherit; text-decoration-color: var(--red); text-underline-offset: 3px; }
 .card-head { padding: 12px 16px 10px; }
 .card-head h3 { margin: 0 0 6px; font-size: 17px; font-weight: 700; line-height: 1.25; letter-spacing: -0.01em; padding-right: 26px; }
@@ -171,7 +189,6 @@ h1 { margin: 0; font-size: clamp(34px, 4.4vw, 56px); font-weight: 800; letter-sp
 .card .spots button:hover, .card .spots .on button { background: rgba(0, 0, 0, .06); } .card .spots b { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card .spots i { font-style: normal; color: var(--muted); font-variant-numeric: tabular-nums; } .card .spots p { margin: 2px 6px 6px 30px; font-size: 12px; line-height: 1.45; color: var(--muted); }
 .card .near .on-map { width: 100%; margin-top: 8px; padding: 8px; font-weight: 700; border: 1px solid var(--ink); border-radius: 6px; } .card .near .on-map[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
-.card .hint { margin: 0; padding: 8px 16px 12px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--rule); }
 
 /* How to move: a quiet line under the timeline's right end. */
 .howto { position: fixed; right: var(--gutter); bottom: calc(env(safe-area-inset-bottom, 0px) + 120px); color: var(--muted); background: rgba(228,232,234,.85); padding: 2px 8px; border-radius: 4px;
@@ -212,10 +229,17 @@ h1 { margin: 0; font-size: clamp(34px, 4.4vw, 56px); font-weight: 800; letter-sp
   .panel.collapsed .sheet-handle { margin-bottom: 0; border-bottom: 0; }
   .panel.collapsed .sheet-handle::after { transform: rotate(45deg); margin-top: 0; }
   .panel.collapsed #panel-body { display: none; }
-  /* Card: a sheet from the bottom edge. */
-  .card, .card.pinned { left: 0 !important; right: 0; top: auto !important; bottom: 0; width: auto; max-height: 72vh;
-    border-radius: 14px 14px 0 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
-  .card .photo img { border-radius: 14px 14px 0 0; max-height: 190px; }
+  /* Card: a sheet from the bottom edge, opening small; pull it up for the rest (cards.js). */
+  .card, body.questing .card { left: 0; right: 0; top: auto; bottom: 0; width: auto; height: min(40dvh, 236px); max-height: none; display: flex; flex-direction: column; font-size: 15px;
+    border-radius: 16px 16px 0 0; padding-bottom: env(safe-area-inset-bottom, 0px); transition: height .24s cubic-bezier(.2, .8, .3, 1); }
+  .card[data-size="half"], body.questing .card[data-size="half"] { height: 46dvh; } .card[data-size="full"], body.questing .card[data-size="full"] { height: 86dvh; }
+  .card > * { flex: none; } .card.dragging { transition: none; user-select: none; }
+  .card[data-size="small"] { overflow: hidden; touch-action: none; } .card[data-size="small"] .photo, .near-on .card .photo { display: none; }
+  .card-bar { order: -2; height: 26px; background: var(--paper); touch-action: none; } .card-head { order: -1; padding-top: 0; touch-action: none; }
+  .card .grab { display: block; width: 100%; height: 26px; padding: 0; border: 0; background: none; cursor: grab; } .card .grab::before { content: ""; display: block; width: 40px; height: 5px; margin: 0 auto; border-radius: 3px; background: #b4bbc0; }
+  .card h4, .card .why, .card .near .kinds button, .card .near .near-head button, .card .spots p { font-size: 13px; } .card .when { padding-right: 44px; }
+  .card .photo img { border-radius: 0; max-height: 210px; }
+  .peek { display: none; }
   .timeline { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); }
   .timeline canvas { height: 76px; }
   .play { width: 40px; height: 40px; margin-bottom: 18px; }
@@ -408,4 +432,8 @@ body.questing .places { display: none; }
   font-size: 12px; pointer-events: none; white-space: nowrap; }
 
 /* On a phone the lit map needs the room: the card gives up its photo and half its height. */
-@media (max-width: 720px) { .near-on .card.pinned { max-height: 46vh; } .near-on .card.pinned .photo { display: none; } }
+
+/* Fingers need more room than a pointer. */
+@media (hover: none) { .card-close { width: 44px; height: 44px; top: 4px; right: 4px; font-size: 22px; }
+  .card .near .spots button { min-height: 44px; } .card .near .kinds button, .card .near .near-head button { min-height: 40px; padding-inline: 11px; } .card .near .on-map { min-height: 46px; } .card .sources a { display: inline-block; padding: 8px 0; }
+  .card .photo .prev, .card .photo .next { width: 44px; height: 44px; } .card .photo .years button { min-height: 36px; padding-inline: 10px; } }
