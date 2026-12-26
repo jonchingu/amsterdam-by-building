@@ -1135,7 +1135,7 @@ function solve(gid, points) {
 function finished() {
   const max = maxOf(quest), share = Math.round(100 * score / max);
   const verdict = share >= 90 ? 'A true Amsterdammer.' : share >= 70 ? 'You know your way around.' : share >= 45 ? 'A good walk.' : 'Time for a walk through town.';
-  const url = `https://stop-token.com/lab/amsterdam/?quest=${quest.id}&beat=${score}${LANG === 'nl' ? '&lang=nl' : ''}`;
+  const url = `${location.origin}${location.pathname}?quest=${quest.id}&beat=${score}${LANG === 'nl' ? '&lang=nl' : ''}`;
   const text = LANG === 'nl'
     ? `Ik haalde ${fmtN(score)} van de ${fmtN(max)} punten in '${L10(quest.title)}' op LAYRS: Amsterdam. Doe je beter?`
     : `I scored ${fmtN(score)} of ${fmtN(max)} in '${L10(quest.title)}' on LAYRS: Amsterdam. Can you beat it?`;
