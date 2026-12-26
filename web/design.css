@@ -102,3 +102,9 @@ h1 { font-size: clamp(28px, 3vw, 40px); font-weight: 800; letter-spacing: -.01em
   .demo-note { bottom: 206px; font-size: 11px; }
   .quest { top: 74px; } body.questing .quest { top: 74px; }
 }
+
+/* Where the cards stand: the preview between the key and the stamp card, the card in the right-hand column. */
+:root { --dock-top: calc(var(--gutter) + 144px); --dock-bottom: 146px; --peek-left: calc(var(--gutter) + 324px); --peek-right: calc(var(--gutter) + 300px); }
+.peek { box-shadow: 0 5px 0 rgba(29, 35, 48, .16); font-size: 14px; } .peek b { font-size: 17px; } .peek .pic { background: var(--blue); color: #fff; } .riding .peek { display: none; }
+@media (min-width: 721px) { .with-card .yard { visibility: hidden; } }
+@media (max-width: 720px) { .card { box-shadow: 0 -6px 0 rgba(29, 35, 48, .16); } }
