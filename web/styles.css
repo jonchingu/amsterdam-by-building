@@ -446,11 +446,12 @@ body.questing .places { display: none; }
 #film-speed { grid-column: 1 / -1; height: 26px; min-width: 60px; }
 /* Building a few houses (build.js): the player stands where the preview stands. */
 .card .build { display: flex; gap: 6px; } .card .build button { flex: 1; padding: 8px 6px; border: 1px solid var(--rule); border-radius: 6px; background: none; font-weight: 600; cursor: pointer; } .card .build button:hover { border-color: var(--ink); }
-.site { position: fixed; z-index: 11; bottom: var(--dock-bottom); left: max(8px, 50vw - 230px); width: min(460px, 100vw - 16px); padding: 12px 16px 10px; background: var(--paper); border-radius: var(--card-radius); box-shadow: 0 6px 20px rgba(30, 40, 50, .16); }
+.on-site .timeline, .on-site .howto, .on-site .demo-note { visibility: hidden; }
+.site { position: fixed; z-index: 11; bottom: calc(env(safe-area-inset-bottom, 0px) + var(--gutter)); left: max(8px, 50vw - 230px); width: min(460px, 100vw - 16px); padding: 12px 16px 10px; background: var(--paper); border-radius: var(--card-radius); box-shadow: 0 6px 20px rgba(30, 40, 50, .16); }
 .site[hidden], .on-site .peek, .on-site .panel { display: none; }
 .site b { display: block; font-size: 16px; padding-right: 36px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .site output { display: block; font-variant-numeric: tabular-nums; } .site small { color: var(--muted); font-size: 12px; line-height: 1.35; display: block; }
 .site .row { display: flex; align-items: center; gap: 2px; margin: 4px 0 2px -6px; } .site input { flex: 1; min-width: 0; height: 40px; margin: 0 6px; accent-color: var(--red); } .site .site-go svg { width: 20px; height: 20px; }
 .site .shut { position: absolute; top: 6px; right: 6px; width: 36px; height: 36px; border: 0; background: none; font-size: 20px; cursor: pointer; }
 @media (hover: none) { .card .build button { min-height: 46px; } .site .shut, .site .step { min-width: 44px; height: 44px; } }
 @media (max-width: 720px) { .film { margin-bottom: 8px; } .film .step { min-width: 32px; padding: 0 4px; } #film-speed { height: 24px; }
-  .site { left: 8px; right: 8px; width: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); } .on-site .timeline, .on-site .modes { display: none; } }
+  .site { left: 8px; right: 8px; width: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); } .on-site .modes { visibility: hidden; } }

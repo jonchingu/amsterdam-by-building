@@ -284,7 +284,7 @@ const uniforms = {
   uNow: { value: 0 },                              // seconds, for tiles dropping in as they load
   // Building up (see the vertex shader). uFilm: where the film is and the part of it one building takes, both as shares
   // of the whole; the second is 0 when no film runs. uSite: the same for a few buildings (build.js): the clock, the part
-  // of it over which they start, the part each takes, 1 while it is on; uNear's second byte holds their order.
+  // of it over which they start, the part each takes, 1 while it is on and up to 2 as the other houses sink; uNear's second byte holds their order.
   uFilm: { value: new THREE.Vector2(0, 0) },
   uSite: { value: new THREE.Vector4(0, 0, 1, 0) },
   uStage: { value: new THREE.Vector4(0.5, 0.2, 0.12, 0.08) }, // walls: the starts' spread and one wall's time; roof faces the same
@@ -366,6 +366,7 @@ const VERT = /* glsl */`
     }
     if (uSite.w > 0.5 && !aside) g = clamp((uSite.x - (mark.y - 1.0) / 254.0 * uSite.y) / uSite.z, 0.0, 1.0);
     if (g <= 0.001 || vis <= 0.003) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+    if (aside) p.y *= 2.0 - uSite.w;        // the neighbours sink, so the walls behind them can be seen
     if (g < 1.0) {
       // Face by face: the floor comes out of the ground; the walls follow each other around it, each a storey at a time;
       // then the roof, which lay on the floor till now, goes up one face after another and folds into its slopes.
