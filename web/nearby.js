@@ -221,7 +221,7 @@ export function createNearby(ctx) {
     const pts = p && p.gid !== gid && field?.path(p); if (!pts || pts.length < 2) return;
     way = S.line(pts.flat(), 2.4);
   }
-  function choose(p) { chosen = p === chosen ? null : p; const first = chosen && !onMap; if (first) onMap = true; draw(); map(); if (first) frame(); }
+  function choose(p) { chosen = p === chosen ? null : p; const first = chosen && !onMap; if (first) onMap = true; draw(); map(); if (first) frame(); el?.querySelector('.on')?.scrollIntoView({ block: 'nearest' }); }
 
   S.onPick = p => {               // a pin on the map: while the neighbourhood is lit, it answers there
     if (gid < 0 || !onMap) return false;
@@ -233,7 +233,7 @@ export function createNearby(ctx) {
     if (ctx.questing()) return false;
     if (!(p.gid >= 0)) { ctx.pinPlace(p); return true; }
     ctx.pinCard(p.gid);
-    chosen = p; draw(); map(); return true;
+    chosen = p; draw(); map(); el?.querySelector('.on')?.scrollIntoView({ block: 'nearest' }); return true;
   };
   ctx.onPin.push(async (g, card) => {
     const slot = card?.querySelector('[data-near]');
