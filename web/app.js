@@ -593,7 +593,7 @@ function building(gid) {
 const periodOf = y => periods.find(p => y >= p.from && y <= p.to) || periods[0];
 
 // ---------- Building card ----------
-// Hover shows a light card that follows the pointer; a click pins it, with the article extract and links.
+// What the full card says. Where it stands, and the preview on hover, are in cards.js.
 let wiki = [], didYouKnow = {};
 fetch('data/wiki.json').then(r => r.json()).then(w => { wiki = w; });
 fetch('data/facts.json').then(r => r.json()).then(f => { didYouKnow = f; }); // 'Did you know', checked in s11_facts

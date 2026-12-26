@@ -69,9 +69,12 @@ export function createBuilder(ctx, card) {
     }
     site.all.forEach(({ g }, i, a) => { bytes[4 * g + 1] = 1 + Math.round(a.length > 1 ? i / (a.length - 1) * 254 : 0); });
     order.needsUpdate = true;
-    ctx.flyTo(b.x, b.z, null, Math.max(ctx.controls.minDistance, kind === 'one' ? 45 + 2.1 * Math.max(f.size, b.height) : 400) * (ctx.phone.matches ? 1.35 : 1));
+    // The view aims in front of the building, so it stands above the player.
+    const d = Math.max(ctx.controls.minDistance, kind === 'one' ? 45 + 2.1 * Math.max(f.size, b.height) : 400) * (ctx.phone.matches ? 1.35 : 1);
+    const c = ctx.camera.position, q = ctx.controls.target, h = Math.atan2(q.x - c.x, q.z - c.z);
+    ctx.flyTo(b.x - Math.sin(h) * d * 0.1, b.z - Math.cos(h) * d * 0.1, null, d);
     document.body.classList.add('on-site'); el.hidden = false; draw(); show();
-    el.querySelector('.go').focus({ preventScroll: true });
+    el.querySelector('.site-go').focus({ preventScroll: true });
   }
   // Puts the city back; back() also returns to the card the player was opened from.
   function end() {
@@ -86,14 +89,14 @@ export function createBuilder(ctx, card) {
   function draw() {
     const one = site.kind === 'one', button = (cls, d, label) => `<button class="step ${cls}" aria-label="${esc(t(label))}" title="${esc(t(label))}">${ICON(d)}</button>`;
     el.innerHTML = `<button class="shut" aria-label="${t('Close')}">×</button><b>${esc(one ? site.name || t('Built in {y}').replace('{y}', site.year) : t('The block around it'))}</b><output></output>
-      <div class="row">${button('back', BACK, one ? 'One face back' : 'One building back')}${button('go', PLAY, 'Play')}${button('on', ON, one ? 'Build the next face' : 'Build the next one')}
-      <input type="range" min="0" max="1000" aria-label="${t('How far it is built')}"><button class="step speed"></button></div>
+      <div class="row">${button('site-back', BACK, one ? 'One face back' : 'One building back')}${button('site-go', PLAY, 'Play')}${button('site-on', ON, one ? 'Build the next face' : 'Build the next one')}
+      <input type="range" min="0" max="1000" aria-label="${t('How far it is built')}"><button class="step site-speed"></button></div>
       <small>${t(one ? 'The order of walls and roof is drawn, not recorded.' : 'Houses go up in the order of their years. Demolished ones are missing.')}</small>`;
     el.querySelector('.shut').onclick = back;
-    el.querySelector('.go').onclick = toggle;
-    el.querySelector('.back').onclick = () => step(-1);
-    el.querySelector('.on').onclick = () => step(1);
-    el.querySelector('.speed').onclick = () => { speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]; show(); };
+    el.querySelector('.site-go').onclick = toggle;
+    el.querySelector('.site-back').onclick = () => step(-1);
+    el.querySelector('.site-on').onclick = () => step(1);
+    el.querySelector('.site-speed').onclick = () => { speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]; show(); };
     el.querySelector('input').oninput = e => { site.playing = false; site.at = e.target.value / 1000; show(); };
   }
   function toggle() {
@@ -116,9 +119,9 @@ export function createBuilder(ctx, card) {
     uniforms.uSite.value.x = site.at;
     el.querySelector('output').textContent = stage();
     el.querySelector('input').value = Math.round(site.at * 1000);
-    const go = el.querySelector('.go'), label = t(site.playing ? 'Pause' : 'Play');
+    const go = el.querySelector('.site-go'), label = t(site.playing ? 'Pause' : 'Play');
     if (go.title !== label) { go.title = label; go.setAttribute('aria-label', label); go.innerHTML = ICON(site.playing ? PAUSE : PLAY); }
-    const s = el.querySelector('.speed'), x = `${{ 0.25: '¼', 0.5: '½' }[speed] || speed}×`;
+    const s = el.querySelector('.site-speed'), x = `${{ 0.25: '¼', 0.5: '½' }[speed] || speed}×`;
     if (s.textContent !== x) { s.textContent = x; s.setAttribute('aria-label', `${t('Speed')}: ${x}`); }
   }
   ctx.frames.push((now, dt) => {

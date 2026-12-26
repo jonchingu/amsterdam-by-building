@@ -63,7 +63,7 @@ uv run python -m pipeline.s00_fetch_overture && uv run python -m pipeline.s00_fe
 ```
 
 The page itself: `app.js` (city, cards, quests, timeline), `surroundings.js` (what stands between the buildings), `navigate.js`
-(keyboard and search), `nearby.js` (what is in and around a building), `cards.js` (the hover preview, the docked card, the phone sheet), `theme.js` (colours and shading), `experience.js` (the way of moving through the city).
+(keyboard and search), `nearby.js` (what is in and around a building), `cards.js` (the hover preview, the docked card, the phone sheet), `build.js` (one building or a block going up face by face), `theme.js` (colours and shading), `experience.js` (the way of moving through the city).
 
 Raw downloads (`data/`) and generated output (`web/data/`) are not in the repository: they are large and rebuilt by the pipeline.
 
