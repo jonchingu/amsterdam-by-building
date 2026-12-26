@@ -108,3 +108,4 @@ h1 { font-size: clamp(28px, 3vw, 40px); font-weight: 800; letter-spacing: -.01em
 .peek { box-shadow: 0 5px 0 rgba(29, 35, 48, .16); font-size: 14px; } .peek b { font-size: 17px; } .peek .pic { background: var(--blue); color: #fff; } .riding .peek { display: none; }
 @media (min-width: 721px) { .with-card .yard { visibility: hidden; } }
 @media (max-width: 720px) { .card { box-shadow: 0 -6px 0 rgba(29, 35, 48, .16); } }
+.on-site .yard, .on-site .yard-open { visibility: hidden; } .riding .film .step { display: none; } .site { box-shadow: 0 5px 0 rgba(29, 35, 48, .16); }
