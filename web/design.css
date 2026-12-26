@@ -146,3 +146,4 @@ body.questing .tools, body.questing .index { display: none; }
 .peek { border: 1px solid var(--ink); box-shadow: none; font-size: 14px; } .peek b { font-size: 18px; } .peek .pic { border-right: 1px solid var(--ink); }
 @media (min-width: 721px) { .with-card .index, .with-card .tools { visibility: hidden; } }
 @media (max-width: 720px) { .card { border-width: 1px 0 0; } .card .grab::before { border-radius: 0; height: 3px; background: var(--ink); } }
+.on-site .index, .on-site .tools { visibility: hidden; } .site { border: 1px solid var(--ink); box-shadow: none; } .card .build button { border-radius: 0; border-color: var(--ink); }
