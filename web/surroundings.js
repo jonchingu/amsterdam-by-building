@@ -261,6 +261,10 @@ export function createSurroundings(ctx) {
     el.className = 'place'; el.hidden = true;
     layer.append(el);
     el.onclick = () => el.place && (S.onPick?.(el.place) || S.onPlace?.(el.place, el));
+    // Resting on a pin, or reaching it with the Tab key, names it in the preview (cards.js).
+    const over = p => S.onHover?.(p);
+    el.onpointerenter = e => { if (e.pointerType !== 'touch') over(el.place); }; el.onpointerleave = () => over(null);
+    el.onfocus = () => { if (el.matches(':focus-visible')) over(el.place); }; el.onblur = () => over(null);
     return { el, place: null };
   });
   let on = new Set(), limit = Infinity;
@@ -292,7 +296,6 @@ export function createSurroundings(ctx) {
       const b = free.pop(); if (!b) break;
       b.place = b.el.place = p; b.el.dataset.kind = p.kind;
       b.el.innerHTML = `${icon(p.kind)}<span>${ctx.esc(p.name)}</span>`;
-      b.el.title = p.name || ctx.t(ONE[p.kind]);
       b.el.setAttribute('aria-label', `${p.name || ''} ${ctx.t(ONE[p.kind])}`.trim());
       b.el.hidden = false;
     }

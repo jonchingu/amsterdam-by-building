@@ -1,6 +1,7 @@
 import * as THREE from './vendor/three.module.js';
 import { MapControls } from './vendor/MapControls.js';
 import { THEME } from './theme.js';
+import { createCards } from './cards.js';
 import { createNearby } from './nearby.js';
 import { createSurroundings } from './surroundings.js';
 import { createNavigator } from './navigate.js';
@@ -107,7 +108,7 @@ const NL_UI = {
   'Lived or worked here': 'Woonde of werkte hier', 'Source': 'Bron', 'Photo': 'Foto', 'Street view': 'Straatbeeld',
   'Wikipedia': 'Wikipedia', 'Dutch Wikipedia': 'Nederlandstalige Wikipedia', 'Monument register': 'Monumentenregister',
   'BAG register': 'BAG-register', 'BAG gives': 'De BAG geeft',
-  'Click for the story and sources': 'Klik voor het verhaal en de bronnen', 'Click to keep this card open': 'Klik om deze kaart open te houden',
+  
   'Play the city\'s growth': 'Speel de groei van de stad af', 'Pause': 'Pauze', 'Close': 'Sluiten',
   'The register gives a round year here, more often than neighbouring years predict. Read it as “around then”.': 'Het register geeft hier een rond jaartal, vaker dan de omliggende jaren doen verwachten. Lees het als ‘rond die tijd’.',
   'The register has no real year (placeholder 1005, or one of the surplus 1905s of the old centre). Estimated from the nearest dated buildings.': 'Het register heeft geen echt jaartal (de plaatshouder 1005, of een van de overtollige 1905’s in het oude centrum). Geschat uit de dichtstbijzijnde gedateerde gebouwen.',
@@ -592,16 +593,14 @@ function groupColor(g) {
   return GROUP_COLORS[g.layer.groups.findIndex(x => x.bit === g.bit)] || GROUP_COLORS[0];
 }
 
-function residentsHtml(b, pinned) {
+function residentsHtml(b) {
   const n = residentsLayer?.notes?.[b.bag];
   if (!n) return '';
-  const people = pinned ? n.people : n.people.slice(0, 3);
-  return `<section><h4>${t('Lived or worked here')}</h4><ul class="residents">${people.map(p => `<li>
-    <b>${pinned ? link(p.url, p.person) : esc(p.person)}</b>${p.born ? ` <span>${esc(p.born)}${p.died ? '–' + esc(p.died) : ''}</span>` : ''}
+  return `<section><h4>${t('Lived or worked here')}</h4><ul class="residents">${n.people.map(p => `<li>
+    <b>${link(p.url, p.person)}</b>${p.born ? ` <span>${esc(p.born)}${p.died ? '–' + esc(p.died) : ''}</span>` : ''}
     ${p.desc ? `<div class="desc">${esc(p.desc)}</div>` : ''}
-    ${pinned ? (p.quote.startsWith('Wikidata') ? `<p class="why">${esc(t(p.quote))}</p>` : `<blockquote lang="nl">${esc(p.quote)}</blockquote>`) : ''}
-    ${p.died && b.year > +p.died + 5 ? `<p class="why">${LANG === 'nl' ? `Dit gebouw dateert uit ${b.year}, na de dood van ${esc(p.person.split(' ').slice(-1)[0])}; het staat op de plek van het huis.` : `This building dates from ${b.year}, after ${esc(p.person.split(' ').slice(-1)[0])} died; it stands where their house stood.`}</p>` : ''}</li>`).join('')}</ul>
-    ${!pinned && n.people.length > 3 ? `<p class="why">${LANG === 'nl' ? 'en' : 'and'} ${n.people.length - 3} ${LANG === 'nl' ? 'meer' : 'more'}</p>` : ''}</section>`;
+    ${p.quote.startsWith('Wikidata') ? `<p class="why">${esc(t(p.quote))}</p>` : `<blockquote lang="nl">${esc(p.quote)}</blockquote>`}
+    ${p.died && b.year > +p.died + 5 ? `<p class="why">${LANG === 'nl' ? `Dit gebouw dateert uit ${b.year}, na de dood van ${esc(p.person.split(' ').slice(-1)[0])}; het staat op de plek van het huis.` : `This building dates from ${b.year}, after ${esc(p.person.split(' ').slice(-1)[0])} died; it stands where their house stood.`}</p>` : ''}</li>`).join('')}</ul></section>`;
 }
 
 // ---------- Photos through the years ----------
@@ -623,24 +622,19 @@ const SAA_IMG = 'https://images.memorix.nl/ams/thumb/';
 const KIND_EN = { bouwtekening: 'building drawing', tekening: 'drawing', prent: 'print', prentbriefkaart: 'picture postcard' };
 let slides = [], slide = 0;
 // Oldest archive picture first, today's photo (Wikimedia, or the street panorama) last; the card opens on today.
-function photosHtml(b, im, credit, pinned) {
+function photosHtml(b, im, credit) {
   const archive = archiveOf(b.bag, () => refreshCard(b.gid));
   slides = [...archive.map(a => ({
     src: `${SAA_IMG}640x480/${a.t}.jpg`, label: String(a.y), page: `https://archief.amsterdam/beeldbank/detail/${a.r}`,
-    credit: `${a.k ? esc(LANG === 'nl' ? a.k : KIND_EN[a.k] || a.k) + ', ' : ''}${a.y}${a.m ? ', ' + esc(a.m) : ''}, ${pinned
-      ? link(`https://archief.amsterdam/beeldbank/detail/${a.r}`, 'Stadsarchief Amsterdam') : 'Stadsarchief Amsterdam'}`,
+    credit: `${a.k ? esc(LANG === 'nl' ? a.k : KIND_EN[a.k] || a.k) + ', ' : ''}${a.y}${a.m ? ', ' + esc(a.m) : ''}, ${link(`https://archief.amsterdam/beeldbank/detail/${a.r}`, 'Stadsarchief Amsterdam')}`,
   })), im ? { src: im.thumb, label: t('Today'), credit: `${t('Photo')}: ${credit}` }
-    : { sv: streetView(b), label: t('Today'), credit: pinned ? svCredit() : `${t('Street view')}: Gemeente Amsterdam, CC BY 4.0` }];
+    : { sv: streetView(b), label: t('Today'), credit: svCredit() }];
   slide = slides.length - 1;
   const s = slides[slide];
-  const span = archive.length && `${archive[0].y}${archive.length > 1 ? '–' + archive.at(-1).y : ''}`;
-  const more = !archive.length || pinned ? '' : `<p class="more-photos">${LANG === 'nl'
-    ? `+ ${archive.length} archieffoto${archive.length > 1 ? "'s" : ''}, ${span}. Klik om te bladeren`
-    : `+ ${archive.length} archive photo${archive.length > 1 ? 's' : ''}, ${span}. Click to browse`}</p>`;
   return `<figure class="photo${s.sv ? ' sv' : ''}"><div class="frame">${s.sv ? `<img data-sv="${esc(s.sv)}" alt="">` : `<img src="${esc(s.src)}" alt="">`}
-    ${pinned && slides.length > 1 ? `<button class="prev" aria-label="${t('Earlier')}">‹</button><button class="next" aria-label="${t('Later')}">›</button>` : ''}
+    ${slides.length > 1 ? `<button class="prev" aria-label="${t('Earlier')}">‹</button><button class="next" aria-label="${t('Later')}">›</button>` : ''}
     ${slides.length > 1 ? `<span class="year">${s.label}</span>` : ''}</div>
-    <figcaption>${s.credit}</figcaption>${pinned && slides.length > 1 ? '<nav class="years"></nav>' : ''}${more}</figure>`;
+    <figcaption>${s.credit}</figcaption>${slides.length > 1 ? '<nav class="years"></nav>' : ''}</figure>`;
 }
 function showSlide(i) {
   const fig = card.querySelector('.photo');
@@ -682,14 +676,12 @@ function wireSlides() {
 }
 // A shard that arrives after the card is drawn redraws the card, if it still shows that building.
 function refreshCard(gid) {
-  if (card.hidden) return;
-  if (pinnedGid === gid) pinCard(gid, ...lastPin);
-  else if (hoverGid === gid) { hoverGid = -1; showCard(gid, ...(pointer || lastPin)); }
+  if (pinnedGid === gid && !card.hidden) pinCard(gid);
 }
 
 // The card reads top to bottom: photo, name and year; what the building is; the layers it belongs to and why;
 // the facts; how its date was found; where to read more.
-function cardHtml(gid, pinned) {
+function cardHtml(gid) {
   const b = building(gid);
   const w = b.wk >= 0 ? wiki[b.wk] : null;
   const im = w?.image?.thumb ? w.image : null;
@@ -702,9 +694,7 @@ function cardHtml(gid, pinned) {
     b.mon && [t('National monument'), `${LANG === 'nl' ? 'nr.' : 'no.'} ${b.mon}`],
     b.energy && [t('Energy label'), `<span class="elabel" style="background:${ENERGY_COLORS[b.energy]}">${config.energy.labels[b.energy - 1]}</span>`],
   ].filter(Boolean);
-  const credit = im && (pinned
-    ? `${link(im.page || im.thumb, im.artist || 'Wikimedia Commons')}${im.license ? `, ${im.licenseUrl ? link(im.licenseUrl, im.license) : esc(im.license)}` : ''}`
-    : `${esc(im.artist || 'Wikimedia Commons')}${im.license ? `, ${esc(im.license)}` : ''}`);
+  const credit = im && `${link(im.page || im.thumb, im.artist || 'Wikimedia Commons')}${im.license ? `, ${im.licenseUrl ? link(im.licenseUrl, im.license) : esc(im.license)}` : ''}`;
   const sources = [
     wikiOf(w)?.url && link(wikiOf(w).url, t(wikiOf(w).lang === 'nl' ? 'Dutch Wikipedia' : 'Wikipedia')),
     b.mon && link(`https://monumentenregister.cultureelerfgoed.nl/monumenten/${b.mon}`, t('Monument register')),
@@ -713,86 +703,64 @@ function cardHtml(gid, pinned) {
   const inLayers = b.groups.map(g => {
     const note = g.layer.notes?.[b.bag];
     return `<li><i style="background:${groupColor(g)}"></i><div><b>${esc(tr(g.layer, 'title'))}</b> <span>${esc(tr(g, 'label'))}</span>
-      ${pinned && note ? `<p>${esc(tr(note, 'story'))}${note.source ? ` ${link(note.source, t('Source'))}` : ''}</p>` : ''}</div></li>`;
+      ${note ? `<p>${esc(tr(note, 'story'))}${note.source ? ` ${link(note.source, t('Source'))}` : ''}</p>` : ''}</div></li>`;
   }).join('');
   const dating = b.orig !== b.year ? `${t(DATE_NOTE[b.flag] || '')} ${t('BAG gives')} ${b.orig}.` : (DATE_NOTE[b.flag] && t(DATE_NOTE[b.flag]));
   return `
-    ${pinned ? '<button class="card-close" aria-label="Close">×</button>' : ''}
-    ${photosHtml(b, im, credit, pinned)}
+    ${photosHtml(b, im, credit)}
     <header class="card-head">
       ${w?.label ? `<h3>${esc(tr(w, 'label'))}</h3>` : ''}
       <div class="when"><span class="y">${[1, 2, 4].includes(b.flag) ? 'c. ' : ''}${b.year}</span>
         <span class="period"><i style="background:${period.color}"></i>${esc(t(period.label))}</span></div>
     </header>
-    ${pinned && !cardsLocked() ? '<section class="near" data-near></section>' : ''}
-    ${pinned && wikiOf(w)?.extract ? `<section><p class="extract">${esc(wikiOf(w).extract)}</p></section>` : ''}
-    ${didYouKnow[b.bag] ? `<section class="fact"><h4>${t('Did you know')}</h4><p>${esc(LANG === 'nl' ? didYouKnow[b.bag].nl : didYouKnow[b.bag].en)}${pinned ? ` ${link(didYouKnow[b.bag].source, t('Source'))}` : ''}</p></section>` : ''}
-    ${residentsHtml(b, pinned)}
+    ${!cardsLocked() ? '<section class="near" data-near></section>' : ''}
+    ${wikiOf(w)?.extract ? `<section><p class="extract">${esc(wikiOf(w).extract)}</p></section>` : ''}
+    ${didYouKnow[b.bag] ? `<section class="fact"><h4>${t('Did you know')}</h4><p>${esc(LANG === 'nl' ? didYouKnow[b.bag].nl : didYouKnow[b.bag].en)} ${link(didYouKnow[b.bag].source, t('Source'))}</p></section>` : ''}
+    ${residentsHtml(b)}
     ${inLayers ? `<section><h4>${t('In layers')}</h4><ul class="chips">${inLayers}</ul></section>` : ''}
     <section><dl>${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl></section>
     ${dating ? `<section><h4>${t('Dating')}</h4><p class="why">${dating}</p></section>` : ''}
-    ${pinned ? `<section class="sources"><h4>${t('Read more')}</h4><p>${sources.join(', ')}</p></section>`
-      : `<p class="hint">${w?.wiki || b.groups.some(g => g.layer.notes?.[b.bag]) ? t('Click for the story and sources') : t('Click to keep this card open')}</p>`}`;
+    <section class="sources"><h4>${t('Read more')}</h4><p>${sources.join(', ')}</p></section>`;
 }
 
 const card = document.getElementById('card');
+let cards = null;                 // cards.js, once the page is up
 let pinnedGid = -1;
-let svTimer = null;
-function loadStreetViews(delay) {
-  clearTimeout(svTimer);
-  svTimer = setTimeout(() => card.querySelectorAll('img[data-sv]').forEach(img => {
-    img.addEventListener('load', () => placeCard(...(pointer || lastPin)), { once: true });
-    img.src = img.dataset.sv;
-  }), delay);
+function loadStreetViews() { card.querySelectorAll('img[data-sv]').forEach(img => { img.src = img.dataset.sv; }); }
+let pinnedPlace = null;
+function showCard(gid) {
+  if (gid < 0 || gid === pinnedGid || phone.matches || cardsLocked()) { cards.none(); return; }
+  const b = building(gid), w = b.wk >= 0 ? wiki[b.wk] : null;
+  cards.building(gid, { label: w?.label && tr(w, 'label'), picture: w?.image?.thumb || streetView(b) });
 }
-let lastPin = [0, 0];
-function placeCard(x, y) {
-  const r = card.getBoundingClientRect();
-  card.style.left = Math.max(12, Math.min(x + 18, innerWidth - r.width - 12)) + 'px';
-  card.style.top = Math.max(12, Math.min(y + 18, innerHeight - r.height - 12)) + 'px';
-}
-let hoverGid = -1;
-function showCard(gid, x, y) {
-  if (pinnedGid >= 0 || phone.matches) return;
-  if (cardsLocked()) { card.hidden = true; return; }
-  if (gid < 0) { card.hidden = true; hoverGid = -1; return; }
-  if (gid !== hoverGid || card.hidden) {
-    // Re-render only when the building changes, so the photo is not reloaded every frame.
-    hoverGid = gid;
-    card.innerHTML = cardHtml(gid, false);
-    wireSlides();
-    card.classList.remove('pinned');
-    card.hidden = false;
-    loadStreetViews(350);
-    card.querySelector('img')?.addEventListener('load', () => placeCard(...(pointer || [x, y])));
-  }
-  placeCard(x, y);
-}
-function pinCard(gid, x, y) {
-  pinnedGid = gid;
-  hoverGid = -1;
+function pinCard(gid) {
+  const same = gid >= 0 && gid === pinnedGid;
+  pinnedGid = gid; pinnedPlace = null;
   uniforms.uSelected.value = gid;
-  if (gid < 0) { card.hidden = true; card.classList.remove('pinned'); ctx.onPin.forEach(f => f(-1)); return; }
-  card.innerHTML = cardHtml(gid, true);
+  if (gid < 0) { cards?.close(); ctx.onPin.forEach(f => f(-1)); return; }
+  cards.open(cardHtml(gid), { keep: same });
   wireSlides();
-  card.classList.add('pinned');
-  lastPin = [x, y];
   collapsePanelOnPhone();
-  loadStreetViews(0);
-  card.hidden = false;
-  card.querySelector('.card-close').onclick = () => pinCard(-1);
-  card.querySelector('img')?.addEventListener('load', () => placeCard(...lastPin));
-  placeCard(x, y);
+  loadStreetViews();
+  if (!same) { const b = building(gid); cards.clear(b.x, b.z); }
   ctx.onPin.forEach(f => f(gid, card));
+}
+function pinPlace(p) {
+  pinCard(-1);
+  pinnedPlace = p;
+  collapsePanelOnPhone();
+  cards.open(cards.placeHtml(p), { place: true });
+  cards.clear(p.x, p.z);
 }
 addEventListener('keydown', e => { if (e.key === 'Escape') pinCard(-1); });
 
 // A click (not a drag) pins the building under the pointer, or clears the pin on empty ground.
 let pointer = null, dragging = false, downAt = null;
-canvas.addEventListener('pointermove', e => { pointer = [e.clientX, e.clientY]; });
+// A finger does not hover: it would leave the preview behind where it was lifted.
+canvas.addEventListener('pointermove', e => { pointer = e.pointerType === 'touch' ? null : [e.clientX, e.clientY]; });
 canvas.addEventListener('pointerdown', e => {
   dragging = true; downAt = [e.clientX, e.clientY];
-  if (pinnedGid < 0) card.hidden = true;
+  cards.none();
 });
 canvas.addEventListener('pointerup', e => {
   dragging = false;
@@ -801,9 +769,9 @@ canvas.addEventListener('pointerup', e => {
   if (quest && !solved && qStep().kind === 'where') { whereClick(e.clientX, e.clientY); return; }
   if (quest && !solved && qStep().kind === 'find') { questClick(gid); return; }
   if (cardsLocked() || ctx.onTap?.(e, gid)) return;
-  pinCard(gid === pinnedGid ? -1 : gid, e.clientX, e.clientY);
+  pinCard(gid === pinnedGid ? -1 : gid);
 });
-canvas.addEventListener('pointerleave', () => { pointer = null; if (pinnedGid < 0) card.hidden = true; uniforms.uHover.value = -1; });
+canvas.addEventListener('pointerleave', () => { pointer = null; cards.none(); uniforms.uHover.value = -1; });
 
 // ---------- Flying to a building ----------
 let bagIndex = null;
@@ -1268,7 +1236,7 @@ function renderPanel() {
     panel.querySelectorAll('.story').forEach(b => b.onclick = () => {
       const n = residentsLayer.notes[b.dataset.bag];
       collapsePanelOnPhone();
-      flyTo(n.at[0], n.at[1], () => { const gid = gidOf(b.dataset.bag); if (gid >= 0) pinCard(gid, innerWidth * 0.62, innerHeight * 0.18); });
+      flyTo(n.at[0], n.at[1], () => { const gid = gidOf(b.dataset.bag); if (gid >= 0) pinCard(gid); });
     });
   } else if (!activeLayer) {
     const sections = [...new Set(contextLayers.map(L => L.section))].sort((a, b) => SECTION_ORDER.indexOf(a) - SECTION_ORDER.indexOf(b));
@@ -1292,7 +1260,7 @@ function renderPanel() {
       collapsePanelOnPhone();
       flyTo(n.at[0], n.at[1], () => {
         const gid = gidOf(b.dataset.bag);
-        if (gid >= 0) pinCard(gid, innerWidth * 0.62, innerHeight * 0.18);
+        if (gid >= 0) pinCard(gid);
       });
     });
     panel.querySelectorAll('.swatch').forEach(b => b.onclick = () => {
@@ -1495,7 +1463,7 @@ function setLang(l) {
   const u = new URL(location.href); u.searchParams.set('lang', l); history.replaceState(null, '', u);
   applyStaticText(); renderPanel(); drawHist();
   ctx.languageChanged.forEach(f => f());
-  if (pinnedGid >= 0) pinCard(pinnedGid, ...lastPin);
+  if (pinnedGid >= 0) pinCard(pinnedGid); else if (pinnedPlace) pinPlace(pinnedPlace);
   if (quest && !questEl.hidden && !questEl.classList.contains('done')) renderQuest();
   if (questsDlg.open) renderQuestList();
 }
@@ -1513,10 +1481,11 @@ const ctx = {
   t, tr, esc, fmt, link, L10, lang: () => LANG, addText: nl => Object.assign(NL_UI, nl),
   building, periodOf, flyTo, goHome, pinCard, pick, gidOf, setModeNamed, collapsePanelOnPhone, wikiOf: gid => wiki[building(gid).wk],
   startPlay, stopPlay, questing: () => !!quest, cardsLocked,
-  toLatLon, labels, frames: [], languageChanged: [], onPin: [], cardMoved: () => { if (!card.hidden) placeCard(...lastPin); }, dockCard: () => { lastPin = [innerWidth, 0]; placeCard(...lastPin); }, held: false, noHover: false, viewDistance: null,
+  toLatLon, labels, frames: [], languageChanged: [], onPin: [], pinPlace, cardSize: s => cards.size(s), held: false, noHover: false, viewDistance: null,
 };
 const surroundings = ctx.surroundings = createSurroundings(ctx);
 ctx.nearby = createNearby(ctx);
+cards = createCards(ctx, card);
 ctx.navigator = createNavigator(ctx);
 startExperience(ctx);
 if (config.demo) document.body.insertAdjacentHTML('beforeend', `<p class="demo-note">${t('Stand-in data: construction years and energy labels are invented.')}</p>`);
@@ -1545,7 +1514,7 @@ renderer.setAnimationLoop(now => {
   if (pointer && !dragging && !ctx.held && !ctx.noHover && frame % 3 === 0) {
     const gid = pick(pointer[0], pointer[1]);
     uniforms.uHover.value = gid;
-    showCard(gid, pointer[0], pointer[1]);
+    showCard(gid);
   }
   renderer.render(scene, camera);
 });
