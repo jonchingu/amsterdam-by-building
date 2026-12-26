@@ -134,9 +134,14 @@
 <p class="howto">Drag to turn. Right-drag or Shift-drag to move. Scroll to zoom. Press / to search.</p>
 
 <footer class="timeline">
-  <button id="play" class="play" aria-label="Play the city's growth">
-    <svg viewBox="0 0 16 16" aria-hidden="true"><path id="play-icon" d="M4 2.5v11l9-5.5z"/></svg>
-  </button>
+  <div class="film">
+    <button id="film-back" class="step"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M12.5 3v10L6 8zM3.5 3h2v10h-2z"/></svg></button>
+    <button id="play" class="play" aria-label="Play the city's growth">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path id="play-icon" d="M4 2.5v11l9-5.5z"/></svg>
+    </button>
+    <button id="film-on" class="step"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3v10L10 8zM10.5 3h2v10h-2z"/></svg></button>
+    <button id="film-speed" class="step">1×</button>
+  </div>
   <canvas id="hist" aria-label="Buildings per year; drag to set the year"></canvas>
 </footer>
 

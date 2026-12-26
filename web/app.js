@@ -2,6 +2,7 @@ import * as THREE from './vendor/three.module.js';
 import { MapControls } from './vendor/MapControls.js';
 import { THEME } from './theme.js';
 import { createCards } from './cards.js';
+import { createBuilder } from './build.js';
 import { createNearby } from './nearby.js';
 import { createSurroundings } from './surroundings.js';
 import { createNavigator } from './navigate.js';
@@ -109,7 +110,8 @@ const NL_UI = {
   'Wikipedia': 'Wikipedia', 'Dutch Wikipedia': 'Nederlandstalige Wikipedia', 'Monument register': 'Monumentenregister',
   'BAG register': 'BAG-register', 'BAG gives': 'De BAG geeft',
   
-  'Play the city\'s growth': 'Speel de groei van de stad af', 'Pause': 'Pauze', 'Close': 'Sluiten',
+  'Play the city\'s growth': 'Speel de groei van de stad af', 'Pause': 'Pauze', 'Close': 'Sluiten', 'Back one period': 'Een periode terug', 'Build the next period': 'Bouw de volgende periode', 'Speed': 'Snelheid',
+  'Build it face by face': 'Bouw het vlak voor vlak', 'Build the block': 'Bouw het blok',
   'The register gives a round year here, more often than neighbouring years predict. Read it as “around then”.': 'Het register geeft hier een rond jaartal, vaker dan de omliggende jaren doen verwachten. Lees het als ‘rond die tijd’.',
   'The register has no real year (placeholder 1005, or one of the surplus 1905s of the old centre). Estimated from the nearest dated buildings.': 'Het register heeft geen echt jaartal (de plaatshouder 1005, of een van de overtollige 1905’s in het oude centrum). Geschat uit de dichtstbijzijnde gedateerde gebouwen.',
   'Year from the register of national monuments, which dates the building earlier than BAG does.': 'Jaartal uit het rijksmonumentenregister, dat het gebouw eerder dateert dan de BAG.',
@@ -270,6 +272,8 @@ function updateLabels(dist) {
 }
 
 // ---------- Shared uniforms ----------
+// The film's pace, which the shader and the timeline share: SLOW_FROM of it goes to the years from T0 to PIVOT.
+const T0 = Math.floor(config.yearMin / 50) * 50, PIVOT = 1850, SLOW_FROM = 0.35;
 const col = c => new THREE.Color(c);
 const uniforms = {
   uYear: { value: config.yearMax },
@@ -278,9 +282,13 @@ const uniforms = {
   uPalette: { value: periods.map(p => col(p.color)) },
   uMask: { value: periods.map(() => 1) },
   uNow: { value: 0 },                              // seconds, for tiles dropping in as they load
-  uPlaying: { value: 0 },                          // while the film plays buildings fly in rather than grow
-  uRise: { value: 0.01 },
-  uLayerAt: { value: -10 },                        // seconds; when a context layer opened, its buildings rise                          // years a building's entrance spans; only the film widens it
+  // Building up (see the vertex shader). uFilm: where the film is and the part of it one building takes, both as shares
+  // of the whole; the second is 0 when no film runs. uSite: the same for a few buildings (build.js): the clock, the part
+  // of it over which they start, the part each takes, 1 while it is on; uNear's second byte holds their order.
+  uFilm: { value: new THREE.Vector2(0, 0) },
+  uSite: { value: new THREE.Vector4(0, 0, 1, 0) },
+  uStage: { value: new THREE.Vector4(0.5, 0.2, 0.12, 0.08) }, // walls: the starts' spread and one wall's time; roof faces the same
+  uLayerAt: { value: -10 },                        // seconds; when a context layer opened, its buildings rise
   uGroupBit: { value: Array(MAX_GROUPS).fill(-1) },
   uGroupColor: { value: GROUP_COLORS.map(col) },
   uMaquette: { value: col(MAQUETTE) },
@@ -302,8 +310,11 @@ const uniforms = {
 const VERT = /* glsl */`
   in float bld;
   in float wall;
+  in float face;   // the order of the building's faces: walls below 128, the roof from there (worker.js)
   uniform sampler2D uAttr;
-  uniform float uYear, uYearFrom, uMode, uHover, uSelected, uBlind, uNow, uBorn, uPlaying, uRise, uLayerAt;
+  uniform float uYear, uYearFrom, uMode, uHover, uSelected, uBlind, uNow, uBorn, uLayerAt;
+  uniform vec2 uFilm;
+  uniform vec4 uSite, uStage;
   uniform vec3 uPalette[${periods.length}];
   uniform float uMask[${periods.length}];
   uniform int uGroupBit[${MAX_GROUPS}];
@@ -342,17 +353,36 @@ const VERT = /* glsl */`
     int flag = pf / 16;
     vGid = a.w;
     float vis = uMode < 1.5 ? uMask[period] : 1.0;
-    float g = clamp((uYear - year + 1.0) / uRise, 0.0, 1.0);
-    g = g * g * (3.0 - 2.0 * g);
-    if (g <= 0.003 || vis <= 0.003) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-
-    // Entrances, only while the film plays and while tiles load: a building drops in from its own side of the
-    // sky, the same side every time (seeded by its id). Filters and scrubbing change the city at once.
     vec3 p = position;
     float seed = fract(sin(a.w * 12.9898) * 43758.5453);
+    int me = int(vGid + 0.5);
+    vec4 mark = texelFetch(uNear, ivec2(me % ${ATTR_W}, me / ${ATTR_W}), 0) * 255.0;
+    // How far a building is built, 0 to 1. In the film it is finished in its own year, so it is begun before.
+    float g = step(year, uYear), begun = 1.0;
+    bool aside = uSite.w > 0.5 && mark.y < 0.5;
+    if (uFilm.y > 0.0) {
+      float y = year - seed, at = y < ${PIVOT}.0 ? ${SLOW_FROM} * (y - ${T0}.0) / ${PIVOT - T0}.0 : ${SLOW_FROM} + ${1 - SLOW_FROM} * (y - ${PIVOT}.0) / ${config.yearMax - PIVOT}.0;
+      g = clamp(1.0 - (at - uFilm.x) / uFilm.y, 0.0, 1.0);
+    }
+    if (uSite.w > 0.5 && !aside) g = clamp((uSite.x - (mark.y - 1.0) / 254.0 * uSite.y) / uSite.z, 0.0, 1.0);
+    if (g <= 0.001 || vis <= 0.003) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+    if (g < 1.0) {
+      // Face by face: the floor comes out of the ground; the walls follow each other around it, each a storey at a time;
+      // then the roof, which lay on the floor till now, goes up one face after another and folds into its slopes.
+      float slab = mix(-6.0, 8.0, smoothstep(0.0, 0.1, g));
+      if (face < 127.5) {
+        float k = clamp((g - 0.1 - face / 128.0 * uStage.x) / uStage.y, 0.0, 1.0), n = max(1.0, floor(p.y / 32.0 + 0.4));
+        p.y *= (floor(k * n) + smoothstep(0.0, 0.7, fract(k * n))) / n;
+        begun = k;
+      } else {
+        begun = smoothstep(0.0, 1.0, (g - 0.8 - (face - 128.0) / 128.0 * uStage.z) / uStage.w);
+        p.y = mix(slab, p.y, begun);
+      }
+    }
+
+    // While tiles load a building drops in from its own side of the sky, the same side every time (seeded by its id).
     float arrive = clamp((uNow - uBorn) / 0.9 - seed * 0.35, 0.0, 1.0);
     float fly = 1.0 - arrive;
-    if (uPlaying > 0.5) fly = max(fly, 1.0 - g);
     if (fly > 0.0) {
       float e = fly * fly * fly;
       float ang = seed * 6.2831853;
@@ -386,9 +416,10 @@ const VERT = /* glsl */`
     if (uBlind > 0.5 && vGid == uSelected) c = vec3(0.925, 0.0, 0.0);
     else if (uBlind > 0.5 && uBlind < 1.5) c = uMaquette;
     if (uNearOn > 0.5) {
-      int gi = int(vGid + 0.5), k = int(texelFetch(uNear, ivec2(gi % ${ATTR_W}, gi / ${ATTR_W}), 0).x * 255.0 + 0.5);
+      int k = int(mark.x + 0.5);
       c = k > 0 ? uNearColor[k - 1] : vGid == uSelected ? c : mix(c, uMaquette, 0.8);
     }
+    c = mix(uMaquette, c, aside ? 0.2 : 0.3 + 0.7 * begun);   // bare until it stands
     if (vGid == uHover || (vGid == uSelected && uBlind < 0.5)) c = mix(c, vec3(0.0), 0.35);
     vColor = c;
     vAlong = wall / 10.0;
@@ -468,6 +499,7 @@ function addTile(m) {
   g.setAttribute('position', new THREE.BufferAttribute(m.pos, 3));
   g.setAttribute('bld', new THREE.BufferAttribute(m.bld, 1));
   g.setAttribute('wall', new THREE.BufferAttribute(m.wall, 1));
+  g.setAttribute('face', new THREE.BufferAttribute(m.face, 1));
   g.setIndex(new THREE.BufferAttribute(m.idx, 1));
   const rows = Math.ceil(m.nB / ATTR_W);
   const data = new Float32Array(ATTR_W * 2 * rows * 4);
@@ -713,7 +745,7 @@ function cardHtml(gid) {
       <div class="when"><span class="y">${[1, 2, 4].includes(b.flag) ? 'c. ' : ''}${b.year}</span>
         <span class="period"><i style="background:${period.color}"></i>${esc(t(period.label))}</span></div>
     </header>
-    ${!cardsLocked() ? '<section class="near" data-near></section>' : ''}
+    ${!cardsLocked() ? `<section class="build"><button data-build="one">${t('Build it face by face')}</button><button data-build="around">${t('Build the block')}</button></section><section class="near" data-near></section>` : ''}
     ${wikiOf(w)?.extract ? `<section><p class="extract">${esc(wikiOf(w).extract)}</p></section>` : ''}
     ${didYouKnow[b.bag] ? `<section class="fact"><h4>${t('Did you know')}</h4><p>${esc(LANG === 'nl' ? didYouKnow[b.bag].nl : didYouKnow[b.bag].en)} ${link(didYouKnow[b.bag].source, t('Source'))}</p></section>` : ''}
     ${residentsHtml(b)}
@@ -724,6 +756,7 @@ function cardHtml(gid) {
 }
 
 const card = document.getElementById('card');
+let builder = null;               // build.js, likewise
 let cards = null;                 // cards.js, once the page is up
 let pinnedGid = -1;
 function loadStreetViews() { card.querySelectorAll('img[data-sv]').forEach(img => { img.src = img.dataset.sv; }); }
@@ -1309,7 +1342,7 @@ document.querySelectorAll('.modes button[data-mode]').forEach(b => b.onclick = (
 // ---------- Timeline ----------
 const hist = document.getElementById('hist');
 const hctx = hist.getContext('2d');
-const T0 = Math.floor(config.yearMin / 50) * 50, T1 = config.yearMax + 1;
+const T1 = config.yearMax + 1;
 const years = Object.entries(config.histogram).map(([y, v]) => [+y, v]);
 const yMax = Math.max(...years.map(([, v]) => v.reduce((a, b) => a + b, 0)));
 const xOf = y => (y - T0) / (T1 - T0) * hist.clientWidth;
@@ -1400,33 +1433,61 @@ function moveHandle(x) {
   drawHist();
 }
 
-// Play: quickly through the sparse centuries, then slowly through the dense ones.
-let playing = false, playT0 = 0, playStart = 0;
+// The film: quickly through the sparse centuries, then slowly through the dense ones. A pause leaves the houses that
+// were being built half done; stopPlay ends the film and shows the year as it stood.
+let playing = false, filmAt = 0, filmFrom = 0, filmTo = 1, speed = 1;
 const playBtn = document.getElementById('play');
 const playIcon = document.getElementById('play-icon');
 const DURATION = (+new URLSearchParams(location.search).get('film') || 30) * 1000; // ?film=6 for a short film
-function playYear(t) {
-  const k = 0.35; // share of time spent before 1850
-  return t < k ? T0 + (1850 - T0) * (t / k) : 1850 + (config.yearMax - 1850) * ((t - k) / (1 - k));
+const SPEEDS = [1, 2, 0.25, 0.5];
+const playYear = f => f < SLOW_FROM ? T0 + (PIVOT - T0) * (f / SLOW_FROM) : PIVOT + (config.yearMax - PIVOT) * ((f - SLOW_FROM) / (1 - SLOW_FROM));
+const filmOf = y => y < PIVOT ? SLOW_FROM * (y - T0) / (PIVOT - T0) : SLOW_FROM + (1 - SLOW_FROM) * (y - PIVOT) / (config.yearMax - PIVOT);
+// Where a step stops: at the end of every period.
+const STOPS = [T0, ...periods.map(p => p.to).filter(y => y > T0 && y < config.yearMax), config.yearMax];
+function playLook() {
+  playIcon.setAttribute('d', playing ? 'M4 2.5h3v11H4zM9 2.5h3v11H9z' : 'M4 2.5v11l9-5.5z');
+  playBtn.setAttribute('aria-label', t(playing ? 'Pause' : "Play the city's growth"));
+  const label = (sel, text) => { const b = document.querySelector(sel); b.setAttribute('aria-label', text); b.title = text; };
+  label('#film-back', t('Back one period')); label('#film-on', t('Build the next period')); label('#film-speed', `${t('Speed')}: ${speed}×`);
+  document.getElementById('film-speed').textContent = `${{ 0.25: '¼', 0.5: '½' }[speed] || speed}×`;
 }
-function startPlay() {
-  playing = true; playStart = performance.now();
-  if (uniforms.uYear.value >= config.yearMax) uniforms.uYear.value = T0;
-  playT0 = 0;
-  while (playT0 < 1 && playYear(playT0) < uniforms.uYear.value) playT0 += 0.001;
-  playIcon.setAttribute('d', 'M4 2.5h3v11H4zM9 2.5h3v11H9z');
-  uniforms.uPlaying.value = 1;
-  playBtn.setAttribute('aria-label', t('Pause'));
+function startPlay(until = config.yearMax) {
+  builder?.end();
+  if (!uniforms.uFilm.value.y) {     // not a pause: from the year on show, or from the start
+    if (uniforms.uYear.value >= config.yearMax) uniforms.uYear.value = T0;
+    filmAt = filmFrom = filmOf(uniforms.uYear.value);
+  }
+  playing = true; filmTo = filmOf(until);
+  playLook();
 }
+function pausePlay() { playing = false; playLook(); }
 function stopPlay() {
+  builder?.end();
   playing = false;
-  uniforms.uPlaying.value = 0;
-  uniforms.uRise.value = 0.01;
+  uniforms.uFilm.value.y = 0;
   uniforms.uYear.value = Math.round(uniforms.uYear.value);
-  playIcon.setAttribute('d', 'M4 2.5v11l9-5.5z');
-  playBtn.setAttribute('aria-label', "Play the city's growth");
+  playLook();
 }
-playBtn.onclick = () => playing ? stopPlay() : startPlay();
+function stepFilm(ms) {
+  filmAt = Math.min(filmTo, filmAt + ms * speed / DURATION);
+  uniforms.uYear.value = playYear(filmAt);
+  // A house takes about 2.4 s on screen, longer in a slow film. At the start of a film that grows from nothing, or the
+  // houses of the next years would stand half built at once.
+  uniforms.uFilm.value.set(filmAt, Math.max(1e-5, Math.min(2400 * Math.sqrt(speed) / DURATION, filmAt - filmFrom)));
+  if (filmAt >= filmTo) stopPlay();
+  drawHist();
+}
+playBtn.onclick = () => playing ? pausePlay() : startPlay();
+document.getElementById('film-on').onclick = () => {
+  const Y = uniforms.uYear.value >= config.yearMax ? T0 : uniforms.uYear.value;
+  startPlay(STOPS.find(y => y > Y + 0.5));
+};
+document.getElementById('film-back').onclick = () => {
+  stopPlay();
+  uniforms.uYear.value = STOPS.findLast(y => y < uniforms.uYear.value) ?? T0;
+  drawHist();
+};
+document.getElementById('film-speed').onclick = () => { speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]; playLook(); };
 
 // ---------- Loop ----------
 function resize() {
@@ -1447,7 +1508,7 @@ function applyStaticText() {
   document.querySelector('.tally-count').childNodes[1].textContent = ' ' + t('buildings');
   document.querySelector('.howto').textContent = t('Drag to turn. Right-drag or Shift-drag to move. Scroll to zoom. Press / to search.');
   const ld = document.getElementById('loading'); if (ld.firstChild) ld.firstChild.textContent = t('Building the city') + ' ';
-  playBtn.setAttribute('aria-label', t(playing ? 'Pause' : "Play the city's growth"));
+  playLook();
   document.querySelectorAll('.lang [data-lang]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === LANG));
   sheetHandle.textContent = t(panelEl.classList.contains('collapsed') ? 'Show legend' : 'Hide legend');
 }
@@ -1479,18 +1540,19 @@ document.fonts?.ready.then(drawHist);
 const ctx = {
   THREE, THEME, scene, camera, controls, renderer, canvas, uniforms, config, periods, phone, meshes, water, land, attrs,
   t, tr, esc, fmt, link, L10, lang: () => LANG, addText: nl => Object.assign(NL_UI, nl),
-  building, periodOf, flyTo, goHome, pinCard, pick, gidOf, setModeNamed, collapsePanelOnPhone, wikiOf: gid => wiki[building(gid).wk],
+  building, periodOf, flyTo, goHome, pinCard, pick, gidOf, setModeNamed, collapsePanelOnPhone, wikiOf: gid => wiki[building(gid).wk], nameOf: gid => { const w = wiki[building(gid).wk]; return w?.label ? tr(w, 'label') : ''; }, pinned: () => pinnedGid,
   startPlay, stopPlay, questing: () => !!quest, cardsLocked,
   toLatLon, labels, frames: [], languageChanged: [], onPin: [], pinPlace, cardSize: s => cards.size(s), held: false, noHover: false, viewDistance: null,
 };
 const surroundings = ctx.surroundings = createSurroundings(ctx);
 ctx.nearby = createNearby(ctx);
 cards = createCards(ctx, card);
+builder = createBuilder(ctx, card);
 ctx.navigator = createNavigator(ctx);
 startExperience(ctx);
 if (config.demo) document.body.insertAdjacentHTML('beforeend', `<p class="demo-note">${t('Stand-in data: construction years and energy labels are invented.')}</p>`);
 
-let frame = 0, before = performance.now();
+let frame = 0, before = performance.now(), last = before;
 renderer.setAnimationLoop(now => {
   frame++;
   const dt = Math.min(0.1, Math.max(0, (now - before) / 1000)); before = now;
@@ -1503,14 +1565,8 @@ renderer.setAnimationLoop(now => {
   const dist = ctx.viewDistance ?? camera.position.distanceTo(controls.target);
   uniforms.uFog.value.set(dist * 1.6, dist * 4);
   if (frame % 6 === 0) updateLabels(dist);
-  if (playing) {
-    const t = Math.min(1, playT0 + (now - playStart) / DURATION);
-    uniforms.uYear.value = playYear(t);
-    // A flight lasts about 0.8 s on screen whatever the film's pace: as many years as the film covers in that time.
-    uniforms.uRise.value = Math.max(2, (playYear(Math.min(1, t + 800 / DURATION)) - playYear(t)));
-    if (t >= 1) stopPlay();
-    drawHist();
-  }
+  if (playing) stepFilm(Math.min(500, now - last));
+  last = now;
   if (pointer && !dragging && !ctx.held && !ctx.noHover && frame % 3 === 0) {
     const gid = pick(pointer[0], pointer[1]);
     uniforms.uHover.value = gid;
@@ -1520,4 +1576,4 @@ renderer.setAnimationLoop(now => {
 });
 
 
-window.__dbg = { ctx, surroundings, pick, uniforms, camera, controls, setLayer, layers, pinCard, showCard, building, labelGroup, labels, flyTo, startPlay, gidOf, questClick, startQuest, get quests() { return quests; } };
+window.__dbg = { ctx, builder, pausePlay, stepFilm, get film() { return { playing, filmAt, filmTo, speed }; }, surroundings, pick, uniforms, camera, controls, setLayer, layers, pinCard, showCard, building, labelGroup, labels, flyTo, startPlay, gidOf, questClick, startQuest, get quests() { return quests; } };
