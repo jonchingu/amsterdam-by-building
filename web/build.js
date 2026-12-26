@@ -8,6 +8,7 @@ const NL = {
   'Houses go up in the order of their years. Demolished ones are missing.': 'Huizen verrijzen op volgorde van hun jaar. Gesloopte ontbreken.',
   'One face back': 'Een vlak terug', 'Build the next face': 'Bouw het volgende vlak', 'One building back': 'Een gebouw terug', 'Build the next one': 'Bouw het volgende', 'How far it is built': 'Hoe ver het gebouwd is', 'Play': 'Afspelen',
 };
+const SUNK = 0.78;                        // how much of the neighbours' height goes while one house is built
 const AROUND = 130;                       // metres: the houses that count as the block
 const SPEEDS = [1, 2, 0.25, 0.5];
 const ICON = d => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -125,7 +126,10 @@ export function createBuilder(ctx, card) {
     if (s.textContent !== x) { s.textContent = x; s.setAttribute('aria-label', `${t('Speed')}: ${x}`); }
   }
   ctx.frames.push((now, dt) => {
-    if (!site?.playing) return;
+    if (!site) return;
+    const w = uniforms.uSite.value, to = 1 + (site.kind === 'one' ? SUNK : 0);
+    w.w = Math.abs(to - w.w) < 0.004 ? to : w.w + (to - w.w) * (1 - Math.exp(-dt * 5));
+    if (!site.playing) return;
     site.at = Math.min(site.until, site.at + dt * 1000 * speed / site.ms);
     if (site.at >= site.until) site.playing = false;
     show();
