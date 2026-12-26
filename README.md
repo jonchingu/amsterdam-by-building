@@ -86,3 +86,8 @@ most City of Amsterdam data CC0; some city datasets and the street panoramas CC 
 trees, paths, parks and houseboats from OpenStreetMap via Overture ODbL; Overture places CDLA Permissive 2.0;
 Wikimedia Commons photos each under their own licence, credited in the app. Stadsarchief Amsterdam photos are
 shown from the archive's image server and link to their records; the app stores only their identifiers.
+
+## Both designs on one address
+
+`python scripts/build_sites.py web/data` puts Atlas and Speelstad together in `dist/`: `/atlas/` and `/speelstad/`, both reading one
+`/data/`. The result is plain files; the `vercel.json` in it is for `vercel deploy dist --prod`.
