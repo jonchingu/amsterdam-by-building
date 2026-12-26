@@ -47,7 +47,7 @@ export function createCards(ctx, card) {
   const heightOf = s => s === 'full' ? innerHeight * 0.86 : s === 'half' ? innerHeight * 0.46 : Math.min(innerHeight * 0.4, 236);
   const size = s => {
     card.dataset.size = s;
-    if (s === 'small') card.scrollTop = 0;
+    if (s !== 'full') card.scrollTop = 0;
     const g = card.querySelector('.grab'); if (!g) return;
     g.setAttribute('aria-expanded', s !== 'small'); g.setAttribute('aria-label', t(s === 'full' ? 'Show less' : 'Show more'));
   };
@@ -67,12 +67,13 @@ export function createCards(ctx, card) {
   });
   const drop = e => {
     if (drag?.id !== e.pointerId) return;
-    const h = card.offsetHeight, v = drag.v; drag = null;
+    const h = card.offsetHeight, v = drag.v, pulled = drag.last - drag.y; drag = null;
     if (!dragged) return;
     card.classList.remove('dragging'); card.style.height = '';
     if (e.type === 'pointercancel') return size(card.dataset.size);
     // A flick goes on for a moment; the sheet settles at the size nearest to where it would have stopped.
     const end = h - v * 160;
+    if (card.classList.contains('of-place')) { if (pulled > 40 || v > 0.5) ctx.pinCard(-1); return; }
     if (end < heightOf('small') * 0.6) return ctx.pinCard(-1);
     size(ORDER.reduce((a, s) => Math.abs(heightOf(s) - end) < Math.abs(heightOf(a) - end) ? s : a));
   };
@@ -100,7 +101,7 @@ export function createCards(ctx, card) {
   function clear(x, z) {
     if (!phone.matches) return;
     v.set(x, 0, z).project(ctx.camera);
-    const y = (1 - v.y) / 2 * innerHeight, top = innerHeight - heightOf(card.dataset.size);
+    const y = (1 - v.y) / 2 * innerHeight, top = innerHeight - (card.classList.contains('of-place') ? card.offsetHeight : heightOf(card.dataset.size));
     if (y < top - 30) return;
     const c = ctx.camera.position, q = ctx.controls.target, d = c.distanceTo(q), h = Math.atan2(q.x - c.x, q.z - c.z);
     ctx.flyTo(x - Math.sin(h) * d * 0.12, z - Math.cos(h) * d * 0.12, null, d);
