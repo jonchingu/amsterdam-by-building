@@ -1522,7 +1522,7 @@ about.addEventListener('click', e => { if (e.target === about) about.close(); })
 function setLang(l) {
   LANG = l;
   try { localStorage.setItem('lang', l); } catch {}
-  const u = new URL(location.href); u.searchParams.set('lang', l); history.replaceState(null, '', u);
+  const u = new URL(location.href); u.searchParams.set('lang', l); try { history.replaceState(null, '', u); } catch {}   // refused in a sandboxed frame
   applyStaticText(); renderPanel(); drawHist();
   ctx.languageChanged.forEach(f => f());
   if (pinnedGid >= 0) pinCard(pinnedGid); else if (pinnedPlace) pinPlace(pinnedPlace);
